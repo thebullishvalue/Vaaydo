@@ -24,7 +24,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.4.2"
+VERSION = "7.4.3"
 STOCKS, INDICES = "F&O Stocks", "Indices · NIFTY & BANKNIFTY"
 st.set_page_config(page_title="VAAYDO | F&O Trade Screener", page_icon="⚡", layout="wide",
                    initial_sidebar_state="expanded")
@@ -617,6 +617,32 @@ def roll_orders(df: pd.DataFrame):
                           show_index=False, label_col="Symbol", max_height=420, direction_cols={"Side", "Orders"})
 
 
+def closed_trades_table(tr: pd.DataFrame, key: str) -> None:
+    """Every closed trade, newest exit first: fill, exit and contracts, sessions, legs, return and rupees."""
+    t = tr.sort_values("exit", ascending=False)
+    ui.render_table_panel(pd.DataFrame({
+        "Symbol": [traded_as(a, b) for a, b in zip(t["symbol"], t["entry"])], "Side": [side_text(v) for v in t["side"]],
+        "Entry": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["entry_px"], t["entry"], t["entry_contract"])],
+        "Exit": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["exit_px"], t["exit"], t["exit_contract"])],
+        "Sessions": t["sessions"], "Legs": t["legs"], "Return": t["ret"].map(pct),
+        "Rupees, one lot": [inr(v, True) for v in t["pnl_rs"]], "Exit reason": t["why"]}),
+        key, units="fill to exit across rolls · after charges", show_index=False, label_col="Symbol",
+        max_height=600, sign_color_cols={"Return", "Rupees, one lot"}, direction_cols={"Side"})
+
+
+def closed_trades_csv(tr: pd.DataFrame) -> bytes:
+    """The closed trades as plain numbers and ISO dates (no symbols, no thousands separators): spreadsheet-ready."""
+    t = tr.sort_values("exit", ascending=False)
+    iso = lambda c: pd.to_datetime(t[c]).dt.strftime("%Y-%m-%d")
+    return pd.DataFrame({
+        "symbol": t["symbol"], "traded_as": [traded_as(a, b) for a, b in zip(t["symbol"], t["entry"])],
+        "side": t["side"], "signal_date": iso("signal"), "entry_date": iso("entry"), "entry_price": t["entry_px"].round(2),
+        "entry_contract_expiry": iso("entry_contract"), "exit_date": iso("exit"), "exit_price": t["exit_px"].round(2),
+        "exit_contract_expiry": iso("exit_contract"), "sessions": t["sessions"], "legs": t["legs"], "quantity": t["qty"],
+        "return_pct": (t["ret"] * 100).round(3), "pnl_rupees_one_lot": t["pnl_rs"].round(0), "exit_reason": t["why"],
+    }).to_csv(index=False).encode()
+
+
 def trade_kpis(tr: pd.DataFrame, key: str, span: str = ""):
     win, loss = tr.loc[tr["ret"] > 0, "ret"], tr.loc[tr["ret"] <= 0, "ret"]
     rs = tr["pnl_rs"] if "pnl_rs" in tr else pd.Series(dtype=float)
@@ -995,11 +1021,17 @@ if meta.get("mode") == "Single Date":
         tr = uni_filter(r.trades, members)
         if len(tr):
             trade_kpis(tr, "trades-kpis")
-        ui.render_section_header("Exports", "The screen, the positions and every contract leg, as of this run.", icon="download")
-        c1, c2, c3 = st.columns(3)
-        c1.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv", width="stretch")
-        c2.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv", width="stretch")
-        c3.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv", width="stretch")
+            closed_trades_table(tr, "sd-trades")
+        else:
+            ui.render_empty_state("No closed trades yet", "Trades appear here once a position exits.", eyebrow="Closed trades")
+        ui.render_section_header("Exports", "The screen, the positions, every contract leg and every closed trade, as of this run.",
+                                 icon="download")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
+        c2.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
+        c3.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
+        c4.download_button("Closed trades (CSV)", closed_trades_csv(tr) if len(tr) else b"", f"vaaydo_closed_trades_{r.asof:%Y%m%d}.csv",
+                           width="stretch", disabled=not len(tr), on_click="ignore")
         ui.render_section_header("Definitions", icon="info")
         ui.render_kv_table({
             "Score rank": "the 10-session average of the day's option-positioning rank (put/call volume and OI, put skew, "
@@ -1050,15 +1082,7 @@ else:
             ui.render_empty_state("No trades closed in the range", "Widen the range.", eyebrow="Harvest")
         else:
             trade_kpis(tr, "hr-kpis", span=f"closed {s0:%d %b %y} – {s1:%d %b %y}")
-            t = tr.sort_values("exit", ascending=False)
-            ui.render_table_panel(pd.DataFrame({
-                "Symbol": [traded_as(a, b) for a, b in zip(t["symbol"], t["entry"])], "Side": [side_text(v) for v in t["side"]],
-                "Entry": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["entry_px"], t["entry"], t["entry_contract"])],
-                "Exit": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["exit_px"], t["exit"], t["exit_contract"])],
-                "Sessions": t["sessions"], "Legs": t["legs"], "Return": t["ret"].map(pct),
-                "Rupees, one lot": [inr(v, True) for v in t["pnl_rs"]], "Exit reason": t["why"]}),
-                "hr-trades", units="fill to exit across rolls · after charges", show_index=False, label_col="Symbol",
-                max_height=600, sign_color_cols={"Return", "Rupees, one lot"}, direction_cols={"Side"})
+            closed_trades_table(tr, "hr-trades")
     with tabs[1]:
         ui.render_section_header("P&L Realised Each Month", "Trades closed that month, one lot each, after charges.",
                                  icon="bar-chart")

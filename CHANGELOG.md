@@ -11,6 +11,21 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.4.3] — 2026-11-29 — *Every closed trade on System Data, and as a CSV*
+### Added
+- **System Data lists every closed trade** since July 2024 under its summary figures, newest exit first: symbol
+  (with the name it traded under if since renamed), side, entry price, date and contract, exit price, date and
+  contract, sessions, legs, return and rupees for one lot, and the exit reason. Until now the list was only in
+  Historical Range mode; Single Date showed the figures alone.
+- **Closed trades (CSV)** joins the exports: plain numbers and ISO dates (signal, entry and exit dates and prices,
+  both contracts' expiries, sessions, legs, quantity, return %, rupees for one lot, exit reason), ready for a
+  spreadsheet. It follows the universe filter, as the table does.
+### Fixed
+- **A download no longer jumps the page back to Signals.** Clicking an export re-ran the app, which reset the tabs;
+  every export now downloads without a re-run.
+
+---
+
 ## [7.4.2] — 2026-11-20 — *Pragyam Levels in its phase; one box per tooltip*
 ### Fixed
 - **The progress card puts Pragyam Levels in Book & Flow.** 7.4.0 gave the levels their own run step
