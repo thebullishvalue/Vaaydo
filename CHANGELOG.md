@@ -6,12 +6,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 VAAYDO shares its interface with the Pragyam family (Tattva, Nishkarsh, Nivesa, Pragyam,
-Arthagati, Samhita, Swing, Sanket): one stylesheet, one set of components, one way a panel,
+Arthagati, Vyāpti, Anumaan, Samhita, Swing, Sanket): one stylesheet, one set of components, one way a panel,
 a table, a chart or a number looks. A change to that shared layer lands in every member.
 
 ---
 
-## [7.4.3] — 2026-11-29 — *Every closed trade on System Data, and as a CSV*
+## [7.4.6] — 2026-11-29 — *Every closed trade on System Data, and as a CSV*
 ### Added
 - **System Data lists every closed trade** since July 2024 under its summary figures, newest exit first: symbol
   (with the name it traded under if since renamed), side, entry price, date and contract, exit price, date and
@@ -23,6 +23,29 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 ### Fixed
 - **A download no longer jumps the page back to Signals.** Clicking an export re-ran the app, which reset the tabs;
   every export now downloads without a re-run.
+## [7.4.5] — 2026-11-25 — *Text keeps its size on an iPhone*
+### Fixed
+- **Text keeps its size on an iPhone.** iOS Safari enlarges the text of a block it judges too wide to read
+  ("text autosizing"): a table that scrolls sideways with long lines in it was drawn with its prose
+  columns, and their headers, at twice the size of the rest (found on Nivesa's Audit Trail). The page and
+  every table's own iframe now keep the type scale as written (the shared fidelity block, and table_shell_css, which every table's iframe uses).
+
+---
+
+## [7.4.4] — 2026-11-24 — *The help icon, in step*
+### Changed
+- **The family's fidelity block, in step.** It gains the rule that makes a help icon's (?) follow its colour:
+  Streamlit strokes the ring near-white at 60% whatever colour it is given, which all but hid it on Paper in
+  Vyāpti, Pragyam, Arthagati, Nivesa and Anumaan. No widget here shows a help icon today; the block stays
+  identical in every member, so the next one reads.
+
+---
+
+## [7.4.3] — 2026-11-24 — *The family's tab icon*
+### Fixed
+- **The browser tab carries the family's mark.** The tab showed a "⚡" emoji while every other
+  member shows Tattva's cobalt ring-and-line icon; it now uses the same bytes as theirs, so the
+  family's tabs read as one set.
 
 ---
 
