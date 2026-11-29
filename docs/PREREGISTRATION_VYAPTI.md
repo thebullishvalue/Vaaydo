@@ -39,4 +39,8 @@ A blocked entry is skipped that day and taken on a later day if the signal still
 
 ## Changes after registration
 
-(none)
+**29 Nov 2026, after V1 passed discovery and holdout, before this was computed:** a third, earlier period is added
+as a confirmation for **V1 only**: **Jan 2019 – Jun 2024**, the long track record's book (scripts/track_record.py,
+same rules), with Vyapti's NIFTY 500 reading built the same way back to 2018 (current constituents, so the
+survivorship caveat is stronger here). V1 is confirmed there if its net return is not below V0's and its Sharpe is
+not lower. Reported whatever it shows.
