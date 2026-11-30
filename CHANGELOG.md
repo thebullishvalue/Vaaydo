@@ -11,6 +11,15 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.4.7] — 2026-11-30 — *A table's header on its panel*
+### Fixed
+- **A table's header sits on its panel's header band.** The table iframe began with 2px of top padding, a
+  guard from before the panel header drew its own rule; it showed the panel's surface as a white strip
+  between the grey header band and the grey column-header row of every table (plain on a phone: Vyāpti's
+  Daily Breadth). The padding is gone from table_shell_css, so every bespoke table loses it too; the band's rule is the one line between them.
+
+---
+
 ## [7.4.6] — 2026-11-29 — *Every closed trade on System Data, and as a CSV*
 ### Added
 - **System Data lists every closed trade** since July 2024 under its summary figures, newest exit first: symbol
