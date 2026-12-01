@@ -11,6 +11,16 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.4.8] — 2026-12-01 — *A panel title keeps its words*
+### Fixed
+- **A panel title keeps its words.** A short title beside a long context shrank with it, so on a phone and an
+  iPad the title broke mid-phrase (Sanket's *Sell · 3* read *Sell* above *· 3*; here and in Samhita, Swing and
+  Arthagati too) while the context took the row. The title keeps its natural width; the context fills the rest of
+  the row, or drops under the title when too little room is left. An empty right-hand slot no longer wraps onto a
+  row of its own, which added 16px of empty band under the header. The shared fidelity block, in every member.
+
+---
+
 ## [7.4.7] — 2026-11-30 — *A table's header on its panel*
 ### Fixed
 - **A table's header sits on its panel's header band.** The table iframe began with 2px of top padding, a
