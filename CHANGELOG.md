@@ -11,6 +11,16 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.4.16] — 2026-12-16 — *Whole words on a button*
+### Fixed
+- **A button keeps its words whole.** A button's label broke anywhere once its column was narrower than one of
+  its words, so a squeezed row could read "REFRES / H", "POSITI / ONS" or "BANKNI / FTY". A label now breaks only between
+  words; a column holding a button may still shrink, but never below that button's longest word, and when a
+  word cannot fit, the row wraps instead of squeezing it. The rule sits in the family's shared block, measured
+  under every app's theme at 320, 390, 834 and 1024px in Paper and Slate.
+
+---
+
 ## [7.4.15] — 2026-12-16 — *Checkbox on the line*
 ### Fixed
 - **A checkbox's box sits level with its option.** Streamlit sets the box 4px under the top of its label,
