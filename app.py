@@ -309,6 +309,19 @@ def track() -> pd.DataFrame:
     return pd.read_parquet(TRACK)
 
 
+@st.cache_data(show_spinner=False)
+def health_state() -> dict | None:
+    """The book's health (vaaydo/health.py), from the ICs the nightly refresh ships. None if not shipped yet."""
+    from vaaydo import health as HM
+    try:
+        return HM.assess(pd.read_parquet(HM.HEALTH), track())
+    except Exception:
+        return None
+
+
+HEALTH_TONE = {"green": ("success", "Green"), "amber": ("warning", "Amber"), "red": ("danger", "Red")}
+
+
 def uni_filter(df: pd.DataFrame, members) -> pd.DataFrame:
     if members is None or df is None or df.empty or "symbol" not in df:
         return df
@@ -534,6 +547,12 @@ else:
                                   ("Book after next open", f"{int((held['side'] == 'LONG').sum()) if len(held) else 0} L · "
                                                            f"{int((held['side'] == 'SHORT').sum()) if len(held) else 0} S")])
 notices = refreshed_notice()
+HS = health_state() if not RANGE else None
+if HS and (HS["signal"] != "green" or HS["returns"] != "green"):
+    worst = "red" if "red" in (HS["signal"], HS["returns"]) else "amber"
+    notices.append(dict(kind="warning" if worst == "red" else "info", title=f"Book health · {worst}",
+                        body=f"Signal {HS['signal']}: the score's 6-month IC is {HS['ic6']:+.3f} against {HS['ref_ic']:+.3f} in research. "
+                             f"Returns {HS['returns']}: {HS['ret6']:+.1%} over 6 months. Rules unchanged; see System Data, Health."))
 if not RANGE and meta.get("asof") and pd.Timestamp(meta["asof"]) > r.asof:
     notices.append(dict(kind="info", title="Latest published session",
                         body=f"NSE's file for {meta['asof']:%d %b} is not out yet (it publishes around 18:00 IST); "
@@ -1001,6 +1020,49 @@ if meta.get("mode") == "Single Date":
 
     with tabs[6]:
         sr = lambda x: x.mean() / x.std() * np.sqrt(252)
+        if HS:
+            from vaaydo import health as HM
+            ui.render_section_header("Health", "Is the edge still doing what the research says? Two checks every evening; neither "
+                                     "changes a rule. Signal: the score's 6-month rank correlation with the next 10 sessions' futures "
+                                     "returns (market-neutral), against its research level. Returns: the one-lot book's last 6 months "
+                                     "against every 6-month stretch since 2019.", icon="activity")
+            tone_s, word_s = HEALTH_TONE[HS["signal"]]
+            tone_r, word_r = HEALTH_TONE[HS["returns"]]
+            ui.render_kpi_strip([
+                dict(label="Signal", value=word_s, color_class=tone_s,
+                     subtext={"green": "ranking stocks as strongly as in research",
+                              "amber": "weaker than in research, still positive over a year",
+                              "red": "no ranking power for a year"}[HS["signal"]]),
+                dict(label="Score IC, 6 months", value=f"{HS['ic6']:+.3f}",
+                     subtext=f"research {HS['ref_ic']:+.3f} · ± {1.645 * HS['se6']:.3f} (90%) · 12 months {HS['ic12']:+.3f}"),
+                dict(label="Returns", value=word_r, color_class=tone_r,
+                     subtext={"green": "a normal stretch for this book",
+                              "amber": "in its weakest tenth since 2019",
+                              "red": "worse than any 6 months since 2019"}[HS["returns"]]),
+                dict(label="Book, last 6 months", value=pct(HS["ret6"]),
+                     subtext=f"percentile {HS['ret6_pctl']:.0%} of past stretches · worst {pct(HS['ret6_worst'])}"),
+            ], max_cols=4, key="health-kpis")
+            ic = pd.read_parquet(HM.HEALTH)["score"].dropna()
+            m = ic.rolling(HM.WINDOW, min_periods=60).mean()
+            se = ic.rolling(HM.WINDOW, min_periods=60).apply(lambda x: HM._nw_se(np.asarray(x)), raw=True)
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=m.index, y=m + 1.645 * se, mode="lines", line_width=0, showlegend=False, hoverinfo="skip"))
+            fig.add_trace(go.Scatter(x=m.index, y=m - 1.645 * se, mode="lines", line_width=0, fill="tonexty",
+                                     fillcolor="rgba(120,130,150,0.18)", name="90% band"))
+            fig.add_trace(go.Scatter(x=m.index, y=m, mode="lines", name="Score IC, 6 months"))
+            fig.add_hline(y=HS["ref_ic"], line_dash="dot", annotation_text="research level", annotation_position="top left")
+            fig.add_hline(y=0, line_color=chart_color("rose"), line_width=1)
+            fig.update_layout(**chart_layout(height=280))
+            ui.render_chart_panel(fig, "health-ic", units="rank correlation with the next 10 sessions")
+            rd = HS["readings"]
+            ui.render_table_panel(pd.DataFrame({
+                "Reading": rd["label"], "IC, 6 months": rd["ic6"].map(lambda v: f"{v:+.3f}"),
+                "t": rd["t6"].map(lambda v: f"{v:+.1f}" if np.isfinite(v) else "—"),
+                "Research": rd["ic_ref"].map(lambda v: f"{v:+.3f}"),
+                "Direction": ["as in research" if v else "reversed" for v in rd["same_sign"]]}),
+                "health-readings", units="each reading signed as in the score", show_index=False, label_col="Reading")
+            ui.render_note(f"Signal measured to {HS['asof_ic']:%d %b %Y} (an IC needs the 10 sessions after it); returns to "
+                           f"{HS['asof_ret']:%d %b %Y}. Rules and the 2026 diagnosis: docs/DIAGNOSIS_2026.md.")
         ui.render_section_header(f"Track Record, 2019 – {r.asof:%d %b %Y}", "Backtest on real NSE futures prices: next-open fills, "
                                  "all charges and slippage, trailing stops, rolls, corporate actions, F&O bans, renames. Returns on "
                                  "gross exposure: one lot of every name (lots differ in rupee size, so the book is not exactly "

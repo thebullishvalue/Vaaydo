@@ -123,6 +123,24 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.5.0] — 2026-12-23 — *Health: is the edge still working?*
+### Added
+- **Health** opens System Data: two checks every evening, green / amber / red, neither of which changes a rule.
+  **Signal:** the score's 6-month rank correlation (IC) with the next 10 sessions' market-neutral futures returns,
+  against its research level (Jul 2024 – Dec 2025), with a 90% band and its 12-month value. **Returns:** the one-lot
+  book's last 6 months against every 6-month stretch since 2019. A chart of the rolling IC against the research
+  level, and a table of each of the score's six readings (6-month IC, t, research IC, whether its direction holds).
+- **A notice at the top** of every Single Date run whenever either check is not green.
+- **docs/DIAGNOSIS_2026.md:** the 2026 weakness classified, by a rule fixed before computing, as a flat patch
+  on a weakening trend (the score's IC 0.064 → 0.048 → 0.009 across H2 2024, 2025, 2026; four of six readings
+  keep their sign; the call-put IV spread is the one that turned).
+### Fixed
+- **The track record no longer stops at 17 Nov 2026.** The nightly refresh now extends it with each new session,
+  replaying the same engine on the shipped data (which agrees day for day with the research book where they
+  overlap in Q4 2026); it never rewrites the sessions it already holds. data/health.parquet is refreshed with it.
+
+---
+
 ## [7.4.6] — 2026-11-29 — *Every closed trade on System Data, and as a CSV*
 ### Added
 - **System Data lists every closed trade** since July 2024 under its summary figures, newest exit first: symbol

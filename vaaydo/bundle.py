@@ -150,6 +150,11 @@ def refresh(progress=print) -> None:
         .to_parquet(PRG, index=False, compression="zstd")
     progress(f"bundle now ends {new_days[-1]}")
     refresh_index(new_days, progress)
+    try:                                   # the book's health and the track record's new sessions (never fails the refresh)
+        from . import health
+        health.refresh(progress)
+    except Exception as e:
+        progress(f"WARNING: health not refreshed ({type(e).__name__}: {e})")
 
 
 def refresh_index(new_days, progress=print) -> None:
