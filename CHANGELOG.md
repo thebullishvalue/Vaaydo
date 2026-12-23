@@ -11,6 +11,20 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.5.1] — 2026-12-23 — *Health, in the family's hand*
+### Fixed
+- **The Health chart reads like the desk's other charts.** It was drawn without the desk's axes, so its ticks were
+  faint, its gridlines black and a solid red zero line ran across it. It now takes the desk's axes, with the axis's
+  own quiet zero line and the research level dotted in slate, as the desk draws a reference.
+- **Its hover gives the figures as the table prints them.** Plotly's own read "Aug 11, 2026", "−737.1125μ" and
+  "−0.03971636", with the name cut to "Score IC, 6 ..."; it now reads "11 Aug 2026 · Score IC, 6 months: −0.001
+  (90%: −0.040 to +0.038)", and the band no longer shows a hover of its own. A value that rounds to zero carries no
+  sign.
+- **An amber Book health notice is in the caution colour,** as the Signal card paints amber; it read as routine
+  news in the info colour. A red one already was.
+
+---
+
 ## [7.5.0] — 2026-12-23 — *Health: is the edge still working?*
 ### Added
 - **Health** opens System Data: two checks every evening, green / amber / red, neither of which changes a rule.

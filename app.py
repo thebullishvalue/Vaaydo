@@ -24,7 +24,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.5.0"
+VERSION = "7.5.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -550,7 +550,9 @@ notices = refreshed_notice()
 HS = health_state() if not RANGE else None
 if HS and (HS["signal"] != "green" or HS["returns"] != "green"):
     worst = "red" if "red" in (HS["signal"], HS["returns"]) else "amber"
-    notices.append(dict(kind="warning" if worst == "red" else "info", title=f"Book health · {worst}",
+    # the caution colour for amber as for red, as the Signal and Returns cards paint them (the rail has no stronger
+    # kind; the title names which): an amber health in the info colour read as routine news
+    notices.append(dict(kind="warning", title=f"Book health · {worst}",
                         body=f"Signal {HS['signal']}: the score's 6-month IC is {HS['ic6']:+.3f} against {HS['ref_ic']:+.3f} in research. "
                              f"Returns {HS['returns']}: {HS['ret6']:+.1%} over 6 months. Rules unchanged; see System Data, Health."))
 if not RANGE and meta.get("asof") and pd.Timestamp(meta["asof"]) > r.asof:
@@ -1045,14 +1047,24 @@ if meta.get("mode") == "Single Date":
             ic = pd.read_parquet(HM.HEALTH)["score"].dropna()
             m = ic.rolling(HM.WINDOW, min_periods=60).mean()
             se = ic.rolling(HM.WINDOW, min_periods=60).apply(lambda x: HM._nw_se(np.asarray(x)), raw=True)
+            # the hover carries the figures as the tables print them (3 decimals, a true minus, the band as a range):
+            # Plotly's own read "−737.1125μ" and "−0.03971636" with an American date
+            sg = lambda v: ("—" if not np.isfinite(v) else "0.000" if round(v, 3) == 0    # a zero carries no sign
+                            else f"{v:+.3f}".replace("-", "−"))
+            lo, hi = m - 1.645 * se, m + 1.645 * se
             fig = go.Figure()
-            fig.add_trace(go.Scatter(x=m.index, y=m + 1.645 * se, mode="lines", line_width=0, showlegend=False, hoverinfo="skip"))
-            fig.add_trace(go.Scatter(x=m.index, y=m - 1.645 * se, mode="lines", line_width=0, fill="tonexty",
+            fig.add_trace(go.Scatter(x=m.index, y=hi, mode="lines", line_width=0, showlegend=False, hoverinfo="skip"))
+            fig.add_trace(go.Scatter(x=m.index, y=lo, mode="lines", line_width=0, fill="tonexty", hoverinfo="skip",
                                      fillcolor="rgba(120,130,150,0.18)", name="90% band"))
-            fig.add_trace(go.Scatter(x=m.index, y=m, mode="lines", name="Score IC, 6 months"))
-            fig.add_hline(y=HS["ref_ic"], line_dash="dot", annotation_text="research level", annotation_position="top left")
-            fig.add_hline(y=0, line_color=chart_color("rose"), line_width=1)
+            fig.add_trace(go.Scatter(x=m.index, y=m, mode="lines", name="Score IC, 6 months",
+                                     customdata=[f"{sg(a)}  (90%: {sg(b)} to {sg(c)})" for a, b, c in zip(m, lo, hi)],
+                                     hovertemplate="Score IC, 6 months: %{customdata}<extra></extra>"))
+            # the research level as the desk draws a reference (dotted, quiet); zero is the axis's own zero line
+            fig.add_hline(y=HS["ref_ic"], line_dash="dot", line_width=1, line_color=chart_color("slate"),
+                          annotation_text="research level", annotation_position="top left")
             fig.update_layout(**chart_layout(height=280))
+            style_axes(fig)
+            fig.update_xaxes(hoverformat="%d %b %Y")
             ui.render_chart_panel(fig, "health-ic", units="rank correlation with the next 10 sessions")
             rd = HS["readings"]
             ui.render_table_panel(pd.DataFrame({
