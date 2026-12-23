@@ -11,6 +11,16 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.5.3] — 2026-12-24 — *A bar hovers as itself*
+### Fixed
+- **A bar lying down hovers as itself.** A chart of horizontal bars took the shared x hover, which is headed
+  by the x value: on a bar lying down that is its own length, so a hover read "7.237" over "Agriculture:
+  7.2%". Such a chart now hovers one bar, named. A series named beside its hover reads "Read: −20", as every
+  other line does, not Plotly's "Read : −20". Both rules sit in the shared chart helpers. The Flow tab's
+  futures-build bars are one of them.
+
+---
+
 ## [7.5.2] — 2026-12-23 — *Hovers in the family's hand*
 ### Fixed
 - **A chart's hover reads as the family writes.** A date in a hover read as Plotly writes it, "Aug 11, 2026";
