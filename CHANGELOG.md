@@ -11,6 +11,14 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.8.1] — 2026-12-25 — *Where you left it*
+### Changed
+- **A refresh keeps the analysis mode and its dates**, the single date and both ends of the range. They come
+  back after a change of mode too. The dates last until the end of the day they were chosen on: tomorrow the
+  app opens on tomorrow's date, not on an old one.
+
+---
+
 ## [7.8.0] — 2026-12-25 — *The December look*
 ### Changed
 - **Turning an iPad leaves no blank.** A row of figures that did not fit left the page empty beside it. It now

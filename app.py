@@ -18,13 +18,13 @@ import streamlit as st
 warnings.filterwarnings("ignore")
 
 import ui.components as ui
-from ui.theme import inject_css, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
+from ui.theme import inject_css, keep_day, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
 from vaaydo import curator, index_desk, signal
 from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.8.0"
+VERSION = "7.8.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -55,6 +55,10 @@ def theme_choice() -> str:
 
 st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
 inject_css(theme=st.session_state["theme"])
+keep_view("vaaydo_mode", "sb_mode", ("Single Date", "Historical Range"), "Single Date")
+keep_day("vaaydo_date", "sb_date", date.today(), date(2024, 10, 1))
+keep_day("vaaydo_start", "sb_start", date.today(), date(2024, 7, 8), date.today() - timedelta(days=365))
+keep_day("vaaydo_end", "sb_end", date.today(), date(2024, 7, 8))
 # The terminal: the masthead once per process, yfinance and the engine's own log in the run trace.
 capture_library_output()
 route_logging(console, names=("vaaydo",))
@@ -170,15 +174,15 @@ with st.sidebar:
     today = date.today()
     if mode == "Single Date":
         st.markdown('<div class="sidebar-title">Analysis Date</div>', unsafe_allow_html=True)
-        asof = st.date_input("Date", today, min_value=date(2024, 10, 1), max_value=today, key="sb_date",
+        asof = st.date_input("Date", min_value=date(2024, 10, 1), max_value=today, key="sb_date",
                              label_visibility="collapsed")
         start = None
     else:
         st.markdown('<div class="sidebar-title">Analysis Range</div>', unsafe_allow_html=True)
         c1, c2 = st.columns(2)
-        start = c1.date_input("Start", today - timedelta(days=365), min_value=date(2024, 7, 8), max_value=today,
+        start = c1.date_input("Start", min_value=date(2024, 7, 8), max_value=today,
                               key="sb_start", label_visibility="collapsed")
-        asof = c2.date_input("End", today, min_value=date(2024, 7, 8), max_value=today, key="sb_end",
+        asof = c2.date_input("End", min_value=date(2024, 7, 8), max_value=today, key="sb_end",
                              label_visibility="collapsed")
     run_clicked = st.button("RUN DESK" if kind == INDICES else ("RUN SCREENER" if mode == "Single Date" else "RUN HARVEST"),
                             type="primary", width="stretch")
