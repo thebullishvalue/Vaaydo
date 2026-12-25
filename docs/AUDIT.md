@@ -251,3 +251,23 @@ Repository, data, engines, app, operations, security and documents, each checked
 | L3 | Low | Documents drifted: the README's equal-rupees row (0.76 / 5.5% / 2 of 8 losing years; now 0.78 / 5.7% / 1 of 8) and signal.py calling 2026 a losing year (one-lot +0.9%). | track_record.parquet to 24 Dec. |
 | L4 | Low | The nightly job, scheduled 19:47 IST, has started up to 17 hours late (GitHub's scheduler). The app fills missing sessions itself, but slower. | Run start times, 18 Nov – 24 Dec. |
 | I1 | Info | NSE never published the 6 May 2025 ban list (404 at its archive). Not recoverable. | |
+
+### Resolutions (7.6.0, 25 Dec 2026)
+
+| # | Resolution | Verified |
+|---|---|---|
+| H1 | vaaydo/corporate.py detects resets (an option expiry's strikes all replaced, futures gap ≥ 15%), leaves splits and bonuses to the lot factor (the 25 match it to within rounding) and marks the rest demergers (exactly the four). The ledger and the simulator close a position held into a demerger at the last close before it; the signal re-enters it. Shipped as data/corporate_events.parquet; the nightly refresh and the live run detect new ones. | tests/test_corporate.py (detector; both engines book no gap; without the rule the stop fires); equiv 101/101 |
+| H1b | Pragyam's history is back-adjusted across a demerger; levels recomputed from Jan 2025. ABFRL (left F&O, no history to recompute) loses its 69 post-demerger rows and falls back to the day's median stop. | stops more than 40% away: 34 rows → 6, all after genuine crashes (POLICYBZR, TRENT) |
+| H2 | **Open.** Needs NSE's 2027 holiday circular from the owner (`panchang`). | |
+| M1 | The health outcome rolls across expiries like the book. | 560 of 560 sessions measured (was 425); docs/DIAGNOSIS_2026.md corrected |
+| M2 | A shown health status changes only after the new verdict holds 5 sessions; the card shows today's reading when it differs. | tests/test_health.py |
+| L1, L2 | Bars on weekends and listed holidays are dropped from Pragyam's history (623 rows: 14 Nov 2020, 1 Feb 2025, 15 Jan 2026); the special weekend sessions are left out everywhere, consistently. | data audit: no non-session dates |
+| L3 | README's table and signal.py's 2026 note updated from the data. | |
+| L4 | Backup nightly run at 06:47 IST, serialised with the first. | |
+
+Effect on the book (live period, Jul 2024 – 24 Dec 2026, from the cleaned Pragyam stops; no demerger was held):
+Sharpe 0.815 → 0.795, return 4.99% → 4.88% a year, worst drawdown −6.34% → −6.36%; 116 of 609 days differ, by at most
+0.21%. The shipped track record (2019 – 24 Dec 2026: Sharpe 0.85, 7.0% a year) is unchanged.
+
+After the fixes: 50 of 50 tests; legs 2,302 / 0 issues; equiv 101 / 0; as-of 0; invariants 30 of 30; refresh 0
+problems; all 19 screens without an error.

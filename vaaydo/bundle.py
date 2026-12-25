@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .book import corporate_action_factors
 from .data import bhavcopy
 
 ROOT = Path(__file__).resolve().parent.parent / "data"
@@ -29,10 +30,30 @@ PRAGYAM_ANCHOR = START - pd.Timedelta(days=1700)      # 11 Nov 2019: the warm-up
 HIST = ROOT / "history.parquet"     # daily OHLC of the stocks in F&O, from PRAGYAM_ANCHOR: what Pragyam runs on
 
 
+def sessions_only(h: pd.DataFrame) -> pd.DataFrame:
+    """Drop bars on weekends and listed NSE holidays: Yahoo repeats the previous bar on some holidays (15 Jan 2026),
+    which Pragyam would read as a zero-return session. (NSE's rare special weekend sessions, such as the Budget-day
+    Saturday of 1 Feb 2025, are left out everywhere in the bundle, so the calendar stays one calendar.)"""
+    if h is None or h.empty:
+        return h
+    from . import nse_calendar
+    d = pd.to_datetime(h["date"])
+    hol = set(pd.to_datetime(list(nse_calendar.listed())))
+    return h[(d.dt.weekday < 5) & ~d.isin(hol)]
+
+
+def _demergers() -> pd.DataFrame:
+    from . import corporate as C, renames as RN
+    try:
+        return C.load(RN.detect(pd.read_parquet(FUT)))
+    except Exception:
+        return pd.DataFrame(columns=["date", "symbol", "kind", "ratio"])
+
+
 def write_history(h: pd.DataFrame, symbols) -> None:
     """Ship the price history Pragyam's levels were computed from, so a live run computes the
     sessions after the bundle from it plus NSE's own bars, with no call to Yahoo."""
-    x = h[h["symbol"].isin(set(symbols))].copy()
+    x = sessions_only(h[h["symbol"].isin(set(symbols))]).copy()
     x["date"] = pd.to_datetime(x["date"])
     x = x[x["date"] >= PRAGYAM_ANCHOR][["date", "symbol", "open", "high", "low", "close"]]
     x.sort_values(["symbol", "date"]).to_parquet(HIST, index=False, compression="zstd")
@@ -57,7 +78,9 @@ def pragyam_rows(symbols, since: pd.Timestamp, until: pd.Timestamp | None = None
     """Pragyam's daily levels, as ratios to the close, for dates in [since, until]."""
     from . import pragyam as PG
     from .data import history
+    from . import corporate as C
     h = history_df if history_df is not None else history.load(sorted(symbols), until=until)
+    h = C.back_adjust(sessions_only(h), _demergers())       # demerger gaps are not volatility (vaaydo/corporate.py)
     out = []
     for s, d in h[h["symbol"].isin(symbols)].groupby("symbol"):
         d = d.set_index("date").sort_index()[["open", "high", "low", "close"]]
@@ -131,6 +154,21 @@ def refresh(progress=print) -> None:
     F = pd.read_parquet(FUT)
     pd.concat([F, futures_rows(new_days)], ignore_index=True).drop_duplicates(["date", "symbol", "expiry"], keep="last") \
         .to_parquet(FUT, index=False, compression="zstd")
+    try:                                   # demergers and splits in the new sessions (vaaydo/corporate.py)
+        from . import corporate as C
+        prev = [last] if bhavcopy.fetch_day(last) is not None else []    # the bundle's last session, for comparison
+        ev = C.detect(prev + list(new_days), bhavcopy.load_day)
+        if len(ev):
+            Fa = pd.read_parquet(FUT)
+            Fa["date"] = pd.to_datetime(Fa["date"])
+            ev = C.classify(ev, corporate_action_factors(Fa))
+            old_ev = pd.read_parquet(C.EVENTS) if C.EVENTS.exists() else ev.iloc[0:0]
+            pd.concat([old_ev, ev], ignore_index=True).drop_duplicates(["date", "symbol"], keep="last") \
+                .to_parquet(C.EVENTS, index=False)
+            progress(f"corporate events: {', '.join(f'{s} {k}' for s, k in zip(ev['symbol'], ev['kind']))}")
+            C.default_resets.cache_clear()
+    except Exception as e:
+        progress(f"WARNING: corporate events not checked ({type(e).__name__}: {e})")
     P = pd.read_parquet(PRG)
     Fb = pd.read_parquet(FUT, columns=["date", "symbol"])
     Fb["date"] = pd.to_datetime(Fb["date"])

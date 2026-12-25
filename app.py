@@ -24,7 +24,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.5.5"
+VERSION = "7.6.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -1033,14 +1033,18 @@ if meta.get("mode") == "Single Date":
             ui.render_kpi_strip([
                 dict(label="Signal", value=word_s, color_class=tone_s,
                      subtext={"green": "ranking stocks as strongly as in research",
-                              "amber": "weaker than in research, still positive over a year",
-                              "red": "no ranking power for a year"}[HS["signal"]]),
+                              "amber": "weaker than in research, still positive",
+                              "red": "no ranking power for a year"}[HS["signal"]]
+                     + (f" · today's reading {HS['signal_raw']}, shown once it holds 5 sessions"
+                        if HS.get("signal_raw", HS["signal"]) != HS["signal"] else "")),
                 dict(label="Score IC, 6 months", value=f"{HS['ic6']:+.3f}",
                      subtext=f"research {HS['ref_ic']:+.3f} · ± {1.645 * HS['se6']:.3f} (90%) · 12 months {HS['ic12']:+.3f}"),
                 dict(label="Returns", value=word_r, color_class=tone_r,
                      subtext={"green": "a normal stretch for this book",
                               "amber": "in its weakest tenth since 2019",
-                              "red": "worse than any 6 months since 2019"}[HS["returns"]]),
+                              "red": "worse than any 6 months since 2019"}[HS["returns"]]
+                     + (f" · today's reading {HS['returns_raw']}, shown once it holds 5 sessions"
+                        if HS.get("returns_raw", HS["returns"]) != HS["returns"] else "")),
                 dict(label="Book, last 6 months", value=pct(HS["ret6"]),
                      subtext=f"percentile {HS['ret6_pctl']:.0%} of past stretches · worst {pct(HS['ret6_worst'])}"),
             ], max_cols=4, key="health-kpis")

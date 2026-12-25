@@ -101,7 +101,8 @@ class Market:
     """Futures prices in the shape the ledger needs: (date, symbol, expiry) -> open/close/lot,
     the active contract per (date, symbol), and corporate-action factors."""
 
-    def __init__(self, F: pd.DataFrame, ca: dict | None = None, roll_before: int = ROLL_BEFORE):
+    def __init__(self, F: pd.DataFrame, ca: dict | None = None, roll_before: int = ROLL_BEFORE,
+                 resets: set | None = None):
         F = F.copy()
         F["date"] = pd.to_datetime(F["date"])
         F["expiry"] = pd.to_datetime(F["expiry"])
@@ -130,6 +131,12 @@ class Market:
         from .book import corporate_action_factors
         self.ca = corporate_action_factors(F)
         self.ca.update(ca or {})
+        # demergers: NSE keeps the futures contract unadjusted (vaaydo/corporate.py); a position held into one
+        # is closed at the last close before it
+        if resets is None:
+            from .corporate import default_resets
+            resets = default_resets()
+        self.resets = set(resets)
 
     def px(self, d, s, e, which="close"):
         v = (self.c if which == "close" else self.o).get((d, s, e))
@@ -168,6 +175,14 @@ def replay(M: Market, dates, model: dict, ratios: dict, mult: float = STOP_MULT,
                 p.best = o
                 p.pending = False
             leg = p.leg
+            if (d, s) in M.resets and p.last_close is not None and p.last_date is not None and p.last_date < d:
+                # a demerger: the gap is not profit or loss. Closed at the last close before it; the signal's
+                # ordinary rules re-enter it at the next open if it still holds
+                leg.exit_date, leg.exit_px, leg.exit_why = p.last_date, p.last_close, "demerger"
+                led.closed.append((p, "demerger: closed at the last close before it (NSE keeps the contract unadjusted)", d))
+                terminated[s] = True
+                del held[s]
+                continue
             f = M.ca.get((d, s))
             if f:                                                 # exchange adjusted the contract today
                 leg.adj *= f

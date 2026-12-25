@@ -2,9 +2,13 @@ name: Refresh data bundle
 on:
   schedule:
     - cron: "17 14 * * 1-5"   # 19:47 IST, after NSE publishes the bhavcopy
+    - cron: "17 1 * * 2-6"    # 06:47 IST next morning: a backup when GitHub starts the first one late (a second run finds nothing new)
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: refresh               # the backup waits for a late first run; it then checks out the updated bundle
+  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest

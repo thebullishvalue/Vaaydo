@@ -65,7 +65,8 @@ def confirm_on_futures(F: pd.DataFrame, candidates: dict) -> dict:
 class Prices:
     """Active-contract daily open/close per symbol, with roll flags."""
 
-    def __init__(self, F: pd.DataFrame, roll_before: int = 3, extra_ca: dict | None = None):
+    def __init__(self, F: pd.DataFrame, roll_before: int = 3, extra_ca: dict | None = None,
+                 resets: set | None = None):
         F = F.copy()
         F["date"] = pd.to_datetime(F["date"])
         F["expiry"] = pd.to_datetime(F["expiry"])
@@ -86,6 +87,10 @@ class Prices:
         self.roll_before = roll_before
         self.cal_pos = {**{e: int(v) for e, v in exp_i.items()}, **{d: i for i, d in enumerate(cal)}}
         self.present = set(zip(F["date"], F["symbol"]))          # the symbol is in the day's file
+        if resets is None:                                          # demergers (vaaydo/corporate.py)
+            from .corporate import default_resets
+            resets = default_resets()
+        self.resets = set(resets)
         F = F.set_index(["date", "symbol", "expiry"])
         self.o = F["open"]
         self.c = F["close"]
@@ -196,7 +201,8 @@ def simulate(scores: pd.DataFrame, P: Prices, enter=0.10, stay=0.20, cost=None, 
                 if held.get("stop") and np.isfinite(c_prev):
                     lvl = held["stop"]
                     stopped = (c_prev <= lvl) if held["side"] > 0 else (c_prev >= lvl)
-                if (nxt, s) not in P.present and nxt < e:
+                if ((nxt, s) not in P.present and nxt < e) or (nxt, s) in P.resets:
+                    # (a demerger: NSE keeps the contract unadjusted, so the gap is not P&L; same treatment)
                     # the contract stopped printing before expiry (merger, rename): closed at its last print
                     pnl[held["side"]].append(-half)
                     book_lot(held["side"], -half, 0.0, q * c_prev if np.isfinite(c_prev) else np.nan, sym=s)

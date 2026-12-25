@@ -11,6 +11,33 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.6.0] — 2026-12-25 — *The fifth audit: demergers, a full health measure, no flicker*
+### Fixed
+- **Demergers no longer read as profit or loss.** NSE keeps the futures contract running unadjusted through a
+  demerger (same id, same lot, unadjusted previous close) and replaces the option strike grid; VAAYDO keyed only on
+  lot changes, so a position held into one would have booked the 40-66% gap and fired its stop on it. A new
+  detector (vaaydo/corporate.py) finds the reset from NSE's own files (an expiry's strikes all replaced, the
+  futures price gapping 15%+), leaves splits and bonuses to the lot factor, and the ledger and the simulator both
+  close a position held into a demerger at the last close before it; the signal re-enters it. Four since Jul 2024
+  (Siemens, ABFRL, Tata Motors, Vedanta); none was held, so no past result changes. data/corporate_events.parquet
+  holds every reset (25 splits and bonuses, 4 demergers); the nightly refresh and the live run add new ones.
+- **Pragyam's stops after a demerger are sane.** Its price history is back-adjusted across a demerger, so the gap
+  is not read as volatility (a long's stop had sat up to 78% below the price for weeks).
+- **The health monitor measures every session.** Its 10-session outcome now rolls across expiries as the book
+  does; it had dropped the sessions 5-9 before each expiry (25% of them). On every session the score's 6-month IC
+  is +0.057 against a research level of +0.047: green. docs/DIAGNOSIS_2026.md carries the corrected 2026 table.
+- **The health status no longer flickers.** A colour changes only after the new verdict has held 5 sessions; the
+  card shows today's reading when it differs.
+- **No fake sessions in Pragyam's history.** Bars on weekends and listed holidays are dropped (Yahoo's repeated bar
+  on the 15 Jan 2026 holiday; the special Saturday sessions are left out everywhere, as the rest of the bundle
+  does). Pragyam's levels are recomputed from Jan 2025 on the cleaned history: the live-period book's Sharpe moves
+  from 0.815 to 0.795 (116 of 609 days differ, by at most 0.21% a day).
+### Changed
+- The nightly refresh has a backup run at 06:47 IST, serialised with the first, for nights GitHub starts it late.
+- README's track-record table and signal.py's note on 2026 brought up to date.
+
+---
+
 ## [7.5.5] — 2026-12-25 — *The corner, lined up*
 ### Fixed
 - **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record

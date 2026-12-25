@@ -53,3 +53,26 @@ The book's year: +0.6% (2024 +0.6%, 2025 +6.1%; 2023, the last flat patch, −1.
 **Consequence:** nothing changes in the live book. The health monitor watches exactly this: the score's
 rolling IC with its uncertainty band, each reading's, and live returns against the backtest's normal range, so the
 next six months answer what this year could not. The January review examines the six readings with that evidence.
+
+## Correction (25 Dec 2026): measured on every session, the weakness is milder and has passed
+
+The fifth audit (docs/AUDIT.md, M1) found that the outcome above stayed in the fill day's futures contract, so the
+sessions 5-9 before each expiry, when that contract expires inside the 10-session window, were dropped: 75% of
+sessions were measured, always the same part of the expiry cycle. With the outcome rolled across expiries as the
+book rolls, every session counts (560 of 560). The table above is kept as first computed; on every session:
+
+| | Jul–Dec 2024 | 2025 | 2026 |
+|---|---|---|---|
+| **Score** | **+0.046 (2.0)** | **+0.047 (2.0)** | **+0.019 (1.0)** |
+| Put/call volume | +0.069 (3.2) | +0.040 (1.9) | +0.024 (1.1) |
+| Put/call OI | +0.001 (0.0) | +0.038 (1.9) | +0.019 (1.2) |
+| Put skew | +0.004 (0.1) | +0.039 (1.7) | +0.004 (0.2) |
+| −Call skew | +0.033 (1.4) | +0.023 (1.4) | +0.030 (2.0) |
+| −Call-put IV spread | +0.050 (1.5) | +0.008 (0.3) | −0.001 (−0.1) |
+| Net option flow | −0.024 (−2.3) | +0.028 (2.2) | +0.007 (0.7) |
+| Sessions | 81 | 248 | 231 |
+
+**Classification unchanged: a flat patch** (the score positive; five of six readings keep their sign; none wrong
+with |t| ≥ 2). But the "weakening trend" was partly the measurement: 2024 and 2025 are equal (0.046, 0.047), and
+2026's dip sits in its first half: the score's IC over the last six months is +0.057, above its research level
+(+0.047 on every session). The call-put IV spread remains the one reading that has gone flat since 2024.

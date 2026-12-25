@@ -22,6 +22,7 @@ import pandas as pd
 
 from . import banlist, bundle, ledger as LG, renames as RN, session, signal
 from .data import bhavcopy
+from .book import corporate_action_factors
 from .simulate import futures_cost
 
 STATE_ORDER = {"▲ NEW": 0, "▼ NEW": 1, "EXIT": 2, "LONG": 3, "SHORT": 4, "STOPPED": 5, "READY ▲": 6, "READY ▼": 7, "—": 8}
@@ -58,6 +59,24 @@ def _sessions_up_to(asof: date | None) -> list[date]:
             got.append(d)
         d -= timedelta(days=1)
     return sorted(got)
+
+
+def _resets(F: pd.DataFrame, ren: dict) -> set:
+    """Demergers (vaaydo/corporate.py): the shipped list, plus any in sessions newer than the bundle, detected
+    from their own bhavcopies. F is the renamed futures frame the run trades on."""
+    from . import corporate as C
+    out = set(C.default_resets())
+    try:
+        end = pd.to_datetime(pd.read_parquet(bundle.FUT, columns=["date"])["date"]).max()
+        newer = [d for d in bhavcopy.available_days() if pd.Timestamp(d) > end]
+        if newer:
+            prev = [d for d in bhavcopy.available_days() if pd.Timestamp(d) <= end][-1:]
+            ev = C.detect(prev + newer, bhavcopy.load_day)
+            ev["symbol"] = ev["symbol"].astype(str).replace(ren)
+            out |= C.reset_set(C.classify(ev, corporate_action_factors(F)))
+    except Exception:
+        pass
+    return out
 
 
 def _bundle_futures(last_needed: pd.Timestamp) -> pd.DataFrame:
@@ -146,7 +165,7 @@ def run(asof: date | None = None, progress=None) -> Run:
     sc = sc[sc["date"] <= A]
     daily: dict = {}
     signal.replay(sc, daily=daily)
-    M = LG.Market(F)
+    M = LG.Market(F, resets=_resets(F, ren))
     cal = set(M.cal)
     dates = [d for d in sorted(daily) if d in cal]
     say(40, "pragyam levels")

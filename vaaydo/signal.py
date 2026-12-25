@@ -16,7 +16,7 @@ The VAAYDO signal: Option Positioning Index (OPI), and the model book it implies
 Why it works, and when it doesn't: see docs/RESEARCH_V6.md. In short, when the options
 crowd leans to puts on a stock, that stock has tended to outperform over the next weeks,
 and the reverse for calls (2019-2026, futures returns, net of costs). It is intermittent:
-2023 and 2026 were losing years.
+2023 was a losing year (−1.6%), 2024 and 2026 close to flat (+0.6%, +0.9%).
 """
 from __future__ import annotations
 

@@ -1,12 +1,13 @@
 """
 The book's health: is the edge still doing what the research says it does?
 
-It changes no rule. Every evening it measures two things and says green, amber or red (docs/DIAGNOSIS_2026.md):
+It changes no rule. Every evening it measures two things and says green, amber or red (docs/DIAGNOSIS_2026.md);
+a shown status changes only after the new verdict has held for 5 consecutive sessions (no nightly flicker):
 
     signal   the score's rolling 6-month IC (daily cross-sectional Spearman against the 10-session futures
              return, market-neutral, volatility-scaled), against the research level (Jul 2024 - Dec 2025)
                green  consistent with the research level: 6-month IC >= reference - 1.645 x its standard error
-               amber  below that, but the 12-month IC is still positive
+               amber  below that, but the 6- or 12-month IC is still positive
                red    6- and 12-month IC both <= 0: no ranking power for a year
     returns  the one-lot book's trailing 6-month return against every earlier 6-month stretch since 2019
                green  at or above the 10th percentile
@@ -55,33 +56,40 @@ def _bundle():
 
 
 def outcomes(F: pd.DataFrame, P) -> pd.DataFrame:
-    """date, symbol, y: the next open to the close H sessions later in the contract active on the fill day,
-    minus the day's mean, over trailing 63-session volatility x sqrt(H). NaN across a corporate action."""
+    """date, symbol, y: the futures return from the next session's open to the close H sessions later, rolled
+    across expiries the way the book rolls (each day in the contract active that day), minus the day's mean, over
+    trailing 63-session volatility x sqrt(H). NaN where a split, bonus or demerger falls inside the window.
+    (Before 25 Dec 2026 the window stayed in the fill day's contract, which dropped the sessions 5-9 before
+    each expiry: docs/AUDIT.md, fifth pass, M1.)"""
     cal = list(P.cal)
-    pos = {d: i for i, d in enumerate(cal)}
     c = F.set_index(["date", "symbol", "expiry"])["close"]
     o = F.set_index(["date", "symbol", "expiry"])["open"]
     A = P.active.reset_index()
     A.columns = ["date", "symbol", "expiry"]
-    A["i"] = A["date"].map(pos)
-    prev = A["i"].map(lambda i: cal[i - 1] if i > 0 else pd.NaT)
-    A["r1"] = c.reindex(pd.MultiIndex.from_arrays([A["date"], A["symbol"], A["expiry"]])).values / \
-        c.reindex(pd.MultiIndex.from_arrays([prev, A["symbol"], A["expiry"]])).values - 1
-    ca = set(P.ca)
-    A.loc[[(d, s) in ca for d, s in zip(A["date"], A["symbol"])], "r1"] = np.nan
-    A = A.sort_values(["symbol", "date"])
-    A["sd"] = A.groupby("symbol")["r1"].transform(lambda x: x.rolling(63, min_periods=40).std())
-    nx = A[A["i"] > 0][["date", "symbol", "expiry", "i"]].copy()
-    nx["sig"] = nx["i"].map(lambda i: cal[i - 1])
-    ex = nx["i"].map(lambda i: cal[i + H - 1] if i + H - 1 < len(cal) else pd.NaT)
-    nx["f"] = c.reindex(pd.MultiIndex.from_arrays([ex, nx["symbol"], nx["expiry"]])).values / \
-        o.reindex(pd.MultiIndex.from_arrays([nx["date"], nx["symbol"], nx["expiry"]])).values - 1
-    hit = [any((cal[k], s) in ca for k in range(i, min(i + H, len(cal)))) for i, s in zip(nx["i"], nx["symbol"])]
-    nx.loc[hit, "f"] = np.nan
-    Y = nx[["sig", "symbol", "f"]].rename(columns={"sig": "date"}).merge(A[["date", "symbol", "sd"]],
-                                                                         on=["date", "symbol"], how="left")
-    Y["y"] = (Y["f"] - Y.groupby("date")["f"].transform("mean")) / (Y["sd"] * np.sqrt(H))
-    return Y[["date", "symbol", "y"]]
+    pos = {d: i for i, d in enumerate(cal)}
+    prev = A["date"].map(lambda d: cal[pos[d] - 1] if pos[d] > 0 else pd.NaT)
+    key = pd.MultiIndex.from_arrays([A["date"], A["symbol"], A["expiry"]])
+    A["c"] = c.reindex(key).values
+    A["cp"] = c.reindex(pd.MultiIndex.from_arrays([prev, A["symbol"], A["expiry"]])).values
+    A["o"] = o.reindex(key).values
+    R = np.log(A.pivot(index="date", columns="symbol", values="c") / A.pivot(index="date", columns="symbol", values="cp"))
+    OC = np.log(A.pivot(index="date", columns="symbol", values="c") / A.pivot(index="date", columns="symbol", values="o"))
+    R, OC = R.reindex(cal), OC.reindex(cal)
+    ev = pd.DataFrame(False, index=R.index, columns=R.columns)
+    for (d, s) in set(P.ca) | set(getattr(P, "resets", set())):
+        if d in ev.index and s in ev.columns:
+            ev.loc[d, s] = True
+    R = R.mask(ev)
+    vol = np.expm1(R).rolling(63, min_periods=40).std()
+    # forward: day t+1 open->close, then t+2 .. t+H close->close
+    rest = R[::-1].rolling(H - 1, min_periods=H - 1).sum()[::-1].shift(-2)
+    fwd = OC.shift(-1) + rest
+    hit = ev[::-1].rolling(H, min_periods=1).max()[::-1].shift(-1).fillna(1).astype(bool)
+    fwd = fwd.mask(hit)
+    y = fwd.sub(fwd.mean(axis=1), axis=0) / (vol * np.sqrt(H))
+    Y = y.stack().rename("y").reset_index()
+    Y.columns = ["date", "symbol", "y"]
+    return Y.dropna()
 
 
 def daily_ic(inp: pd.DataFrame, sc: pd.DataFrame, Y: pd.DataFrame, min_names: int = 50) -> pd.DataFrame:
@@ -121,32 +129,54 @@ def window_ic(ic: pd.Series, n: int) -> tuple[float, float, int]:
     return (float(x.mean()) if len(x) else np.nan), _nw_se(x), len(x)
 
 
+HOLD = 5                                # sessions a new verdict must hold before the shown status changes
+
+
+def held(verdicts: list) -> str:
+    """The status after hysteresis: it changes only when a new verdict has held for HOLD consecutive sessions."""
+    status, run, last = verdicts[0], 0, None
+    for v in verdicts:
+        run = run + 1 if v == last else 1
+        last = v
+        if v != status and run >= HOLD:
+            status = v
+    return status
+
+
 def assess(ic: pd.DataFrame, T: pd.DataFrame) -> dict:
     """The two verdicts and their figures, by the rules in this module's docstring."""
     s = ic["score"]
     ref = float(s[(s.index >= REF[0]) & (s.index <= REF[1])].mean())
-    m6, se6, n6 = window_ic(s, WINDOW)
-    m12, _, _ = window_ic(s, YEAR)
-    if m6 >= ref - 1.645 * se6:
-        sig = "green"
-    elif m12 > 0:
-        sig = "amber"
-    else:
-        sig = "red" if m6 <= 0 else "amber"
+
+    def signal_on(x: pd.Series) -> tuple:
+        m6_, se6_, n6_ = window_ic(x, WINDOW)
+        m12_, _, _ = window_ic(x, YEAR)
+        v = "green" if m6_ >= ref - 1.645 * se6_ else ("amber" if m12_ > 0 or m6_ > 0 else "red")
+        return v, m6_, se6_, n6_, m12_
+
+    sd = s.dropna()
+    raw_sig = [signal_on(sd.iloc[:k])[0] for k in range(max(WINDOW, len(sd) - 40), len(sd) + 1)]
+    sig_raw, m6, se6, n6, m12 = signal_on(sd)
     r = T["one_lot"].dropna()
     roll = (1 + r).rolling(WINDOW).apply(np.prod, raw=True) - 1
-    now = float(roll.iloc[-1])
-    past = roll.iloc[:-WINDOW].dropna()            # stretches that ended before this one began: no overlap
-    pctl = float((past < now).mean()) if len(past) else np.nan
-    worst = float(past.min()) if len(past) else np.nan
-    ret = "red" if now < worst else ("amber" if pctl < 0.10 else "green")
+
+    def returns_on(k: int) -> tuple:
+        now_ = float(roll.iloc[k - 1])
+        past_ = roll.iloc[:k - WINDOW].dropna()     # stretches that ended before this one began: no overlap
+        pctl_ = float((past_ < now_).mean()) if len(past_) else np.nan
+        worst_ = float(past_.min()) if len(past_) else np.nan
+        return ("red" if now_ < worst_ else ("amber" if pctl_ < 0.10 else "green")), now_, pctl_, worst_
+
+    raw_ret = [returns_on(k)[0] for k in range(len(roll) - 40, len(roll) + 1)]
+    ret_raw, now, pctl, worst = returns_on(len(roll))
+    sig, ret = held(raw_sig), held(raw_ret)
     rows = []
     for f in ["score", *READINGS]:
         a, b, _ = window_ic(ic[f], WINDOW)
         rr = float(ic[f][(ic.index >= REF[0]) & (ic.index <= REF[1])].mean())
         rows.append({"reading": f, "label": LABEL[f], "ic6": a, "t6": a / b if b and np.isfinite(b) and b > 0 else np.nan,
                      "ic_ref": rr, "same_sign": bool(np.sign(a) == np.sign(rr)) if np.isfinite(a) and np.isfinite(rr) else False})
-    return {"signal": sig, "returns": ret, "ref_ic": ref, "ic6": m6, "se6": se6, "n6": n6, "ic12": m12,
+    return {"signal": sig, "returns": ret, "signal_raw": sig_raw, "returns_raw": ret_raw, "ref_ic": ref, "ic6": m6, "se6": se6, "n6": n6, "ic12": m12,
             "ret6": now, "ret6_pctl": pctl, "ret6_worst": worst, "asof_ic": s.dropna().index.max(),
             "asof_ret": r.index.max(), "readings": pd.DataFrame(rows), "rolling": roll}
 

@@ -6,7 +6,7 @@
 
 F&O Trade Screener · Option Positioning · Stock Futures
 
-[![Version](https://img.shields.io/badge/version-7.5.5-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-7.6.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -59,10 +59,10 @@ position is one lot of its futures contract, and the book is the whole model boo
 
 From the [v6 research log](docs/RESEARCH_V6.md):
 
-| Book (~30 names, on gross exposure, net of costs, 2019 – Nov 2026) | Sharpe | Return / yr | Volatility | Worst drawdown | Losing years |
+| Book (~30 names, on gross exposure, net of costs, 2019 – 24 Dec 2026) | Sharpe | Return / yr | Volatility | Worst drawdown | Losing years |
 |---|---|---|---|---|---|
-| **one lot of every name** (what VAAYDO trades) | 0.85 | 7.1% | 8.3% | −14.2% | 1 of 8 |
-| equal rupees in every name (research reference) | 0.76 | 5.5% | 7.3% | −17.4% | 2 of 8 |
+| **one lot of every name** (what VAAYDO trades) | 0.85 | 7.0% | 8.3% | −14.2% | 1 of 8 |
+| equal rupees in every name (research reference) | 0.78 | 5.7% | 7.3% | −17.4% | 1 of 8 |
 
 Lots differ in rupee size, so the one-lot book is not exactly balanced: it has averaged 12%
 net long of gross (−4% to +28%), with a beta to NIFTY of 0.04; with that removed its Sharpe
