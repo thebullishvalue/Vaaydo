@@ -217,3 +217,37 @@ whether it is a trade or only context, and where it belongs.
 | Index desk | Max pain read like a target, the gamma chip read like a call, "days" were ambiguous, and precedent mixed two statistics. | "Max pain (not a target: tested, no pull)". The chip reads "Dealer gamma positive/negative". The desk shows calendar days to expiry. The precedent shows the analogs' average move vs usual, plus a separate hit rate; all analogs are shown. |
 | Breadth | "+nan" regime, RSI and strength (RSI seeded on NaN; missing valuation; NIFTY 2013–15 rows lost to the "CNX Nifty" name). | RSI is seeded on valid data, the valuation term is neutral when missing, and 664 rows were refilled. |
 | Evidence | Code-like column names. | Plain reading names; periods are spelt out (Spot 2006–12 … Futures all). |
+
+## Fifth pass: the whole system, 25 Dec 2026 (v7.5.5)
+
+Repository, data, engines, app, operations, security and documents, each checked against a primary source.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Tests | 45 of 45 pass |
+| Legs against NSE's files (scripts/audit/legs.py) | 2,299 legs of 1,410 positions, 0 issues |
+| Live ledger = simulator (equiv.py) | 101 checkpoints, 0 mismatched |
+| No look-ahead (asof.py) | 0 problems |
+| Invariants (invariants.py) | 30 of 30 hold |
+| Nightly refresh = rebuild from NSE (refresh.py) | every file identical (largest difference 0); one Pragyam row short in the rebuild only, from a local Yahoo cache lock between two of the audit's own processes |
+| Shipped data | futures, option inputs, Pragyam, history, index panel, VIX, track record complete to 24 Dec 2026: 0 missing sessions, 0 duplicate keys; no negative stop distances |
+| App | all 19 screens (F&O Stocks 7, Historical Range 3, Indices 7, landing, Refresh data): 0 exceptions, 0 browser errors |
+| Nightly job | 30 of 30 runs since 18 Nov succeeded; the health line runs |
+| Secrets and private data | 155 commits scanned: no tokens, no secrets file, no workbook data, no Dhan data ever committed |
+
+### Findings
+
+| # | Severity | Finding | Evidence |
+|---|---|---|---|
+| H1 | High (latent) | **Demergers are invisible to the live ledger and the nightly replay.** NSE keeps the futures contract (same ID, same lot, unadjusted previous close) and replaces the whole option strike grid. VAAYDO's factor detector keys on a lot change, so a held position would book the demerger gap (−40% to −66%) as profit or loss, and its stop would fire on it. The research engine handled demergers; the live engines did not. | SIEMENS 7 Apr 2025, ABFRL 22 May 2025, TATAMOTORS 14 Oct 2025, VEDL 30 Apr 2026: strike overlap with the day before 0% (all ten genuine crashes since Jul 2024: 68-93%). None was held, so no past P&L is affected. |
+| H1b | High (latent) | The same gap enters the price history Pragyam reads, so for about two weeks after a demerger its stop distances are meaningless (a long's stop up to 78% below the price). | 34 of 167,704 rows, in ABFRL, VEDL, TMPV (and POLICYBZR, TRENT after real crashes). |
+| H2 | High (time-bound) | **The 2027 holiday list is still provisional** (8 estimated dates; the first, 26 Jan, a month away). Holidays decide roll dates. | Every nightly log since 23 Dec warns; check_inputs: ACTION. Needs NSE's 2027 circular. |
+| M1 | Medium | **The health monitor and the 2026 diagnosis measured the score's IC on 75% of sessions:** the outcome used the contract active on the fill day, which expires inside the 10-session window 5-9 sessions before each expiry, so those sessions were dropped instead of rolled. | 135 of 560 sessions missing, all 5-9 sessions before an expiry. |
+| M2 | Medium | **The health signal flickers** at its boundary: amber, green, amber on consecutive nights (6-month IC +0.028, +0.031). | Nightly logs 22-24 Dec. |
+| L1 | Low | NSE's special Saturday session of 1 Feb 2025 (Budget day) is absent from the bundle: the downloader skips weekends. | Its F&O file exists at NSE (1.1 MB). |
+| L2 | Low | Yahoo's stale bar on the NSE holiday of 15 Jan 2026 is in the price history and Pragyam levels (a fake zero-return session). | RELIANCE 1452.09 on 14 and 15 Jan; the holiday list has 15 Jan. |
+| L3 | Low | Documents drifted: the README's equal-rupees row (0.76 / 5.5% / 2 of 8 losing years; now 0.78 / 5.7% / 1 of 8) and signal.py calling 2026 a losing year (one-lot +0.9%). | track_record.parquet to 24 Dec. |
+| L4 | Low | The nightly job, scheduled 19:47 IST, has started up to 17 hours late (GitHub's scheduler). The app fills missing sessions itself, but slower. | Run start times, 18 Nov – 24 Dec. |
+| I1 | Info | NSE never published the 6 May 2025 ban list (404 at its archive). Not recoverable. | |
