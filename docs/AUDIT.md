@@ -271,3 +271,30 @@ Sharpe 0.815 → 0.795, return 4.99% → 4.88% a year, worst drawdown −6.34% �
 
 After the fixes: 50 of 50 tests; legs 2,302 / 0 issues; equiv 101 / 0; as-of 0; invariants 30 of 30; refresh 0
 problems; all 19 screens without an error.
+
+## Sixth pass (v7.6.0, 25 Dec 2026)
+
+Everything re-checked, starting with the code 7.6.0 added. The standing checks all pass (51 tests; legs 2,302 / 0
+issues; equiv 101 / 0; as-of 0; invariants 30 of 30; refresh 0 problems; 19 screens without an error). They did not
+catch the findings below: no demerger was ever held, and none of them compares the shipped track record with the engine.
+
+| # | Severity | Finding | Evidence |
+|---|---|---|---|
+| H1 | High | **The shipped track record is not what the engine produces, and it leaves out a real loss.** scripts/track_record.py loads an extra list of "corporate actions" (ca_extra.pkl). On 24 Sep 2026 the record skips POLICYBZR's crash: ₹2.32 lakh on one lot. Over Jul 2024 - 24 Dec 2026 it shows Sharpe 0.92; the engine gives 0.80 (2024 +6.6% / +6.1%, 2025 +6.1% / +5.3%, 2026 +0.9% / +0.2%). With that period recomputed, 2019 on is Sharpe 0.82, 6.8% a year, not 0.85 and 7.0%. | 226 of 609 days differ by over 1 bp. Treating the crash as a corporate action reproduces the shipped figure for 24 Sep (to 0.04%); the other days are only partly explained (levels recomputed since, warm-up). 2019 - Jun 2024 uses the same list and cannot be checked without rebuilding the research store. |
+| H2 | High | **Demergers are handled a day late.** NSE force-expires every contract on the evening before the ex-date and lists new ones. The app says nothing that evening, and on the ex-date evening tickets an exit for a contract that no longer exists. | NSE circular 49/2026 (VEDL: all contracts expired 29 Apr 2026). On the last session before each demerger every expiry settles at the spot price. |
+| H2b | High | Two demergers missed, their gaps being under 15%: ITC (6 Jan 2025) and Hindustan Unilever (5 Dec 2025). | The settlement signature fires on 8 of 125,724 stock-days: the six demergers, IDFC's merger, and one coincidence (OIL, two contracts listed). |
+| H2c | High | With an exit or a stop due at the open of the ex-date, the ledger books the whole gap and the simulator books none; after such a stop they also disagree on re-entry. | Synthetic cases: ledger −400, simulator 0. |
+| H2d | High | The live run cannot detect a new demerger on Streamlit Cloud: the session to compare with is not on its disk. | Empty store, VEDL 30 Apr 2026: nothing found; with the session before on disk, found. |
+| H3 | High | **Special dividends are booked as losses.** NSE carries futures forward at settlement less the dividend; VAAYDO books the ex-date fall. Longs are understated, shorts overstated, and a stop can fire on it. | NSE Clearing CMPT77224 (INFY, ₹26), CMPT77348 (ONGC, ₹8), equal to the shift read from the strikes. 52 ex-dates; 12 with a position held: net ₹1.42 lakh missing from a ₹50.95 lakh P&L. A lower bound: a dividend equal to a strike step leaves the strikes overlapping. |
+| M1 | Medium | A ban list that fails to download is saved as "no bans", permanently and without a warning. | Fault injection. |
+| M2 | Medium | A session's participant file or VIX that fails to download is never retried; a missing participant file is not even reported. | Fault injection; the next run says "nothing new". |
+| M3 | Medium | Diwali, 29 Oct 2027, is loaded as a holiday, but NSE trades a Muhurat session and publishes a file, as on 1 Nov 2024 and 21 Oct 2025. The history would drop it, and sessions to expiry would be one short. | sessions_only and sessions_after on that date. |
+| M4 | Medium | A past-dated run shows today's health, not what was known that evening. | app.py, health_state() takes no date. |
+| M5 | Medium | Trent's history before 1 Jan 2026 lacks its 3:2 split, so a false 33% drop widened its stops to 47% in January 2026. The fifth pass wrongly called these rows a genuine crash. Never held then. | NSE closes 4,279.00 and 4,297.40; history 4,272.69 and 2,860.71. |
+| L1 | Low | The health status restarts from a sliding 40-session window, so a long enough flicker would still show. | Synthetic; 0 of 435 real nights differ. |
+| L2 | Low | Rights-issue adjustments under 10% are ignored (TATACONSUM, UPL, M&MFIN, INOXWIND, ADANIENT). None held. | Lot 450 to 456, and so on. |
+| L3 | Low | Two requests to niftyindices.com use a browser user agent, against the project's rule. | bundle.py, universe.py. |
+| L4 | Low | README, the app's Definitions and ledger.py still say a demerger rescales the position; health.py says the track record agrees day for day with the engine. | |
+| L5 | Low | Repeated Yahoo bars on 18 Mar 2025 for several stocks (BSE, PAYTM, POLICYBZR, CAMS, CDSL and others). | NSE close for BSE 4,146.70; history repeats 17 Mar. |
+
+Correction to the fifth pass: "the shipped track record is unchanged" was true only because it was never recomputed.
