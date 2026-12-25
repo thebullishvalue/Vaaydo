@@ -25,7 +25,12 @@ from the circular's text, use `--holidays file.txt --source "NSE circular <no.>"
 
 2. **Holidays (ACTION lines).** You need NSE's own holiday circular for the year in question
    (equity / F&O segment).
-   - First try fetching it with an honest user agent (`vaaydo/7 (end-of-day research)`).
+   - It is normally fetched already: `python scripts/panchang.py --fetch-holidays` (run by the nightly
+     job and by `panchang.py`) finds NSE's capital-market circular "Trading holidays for the calendar
+     year <year>" on nsearchives (circulars feed, then recent CMTR numbers) and loads it, for this year
+     and, from October, next year, whenever a year is missing or provisional.
+   - If that reports "not found yet", try it again or fetch by hand with an honest user agent
+     (`vaaydo/7 (end-of-day research)`).
    - Do not call NSE's live API with spoofed browser headers.
    - If you cannot get it, ask the user to paste the list or upload the circular, in one message.
 

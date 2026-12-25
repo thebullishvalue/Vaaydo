@@ -17,7 +17,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt pypdf
+      - name: NSE holiday circular (only when a year is missing or provisional)
+        run: python scripts/panchang.py --fetch-holidays
+        continue-on-error: true
       - run: python scripts/refresh_bundle.py
         env:
           VAAYDO_DATA: ${{ runner.temp }}/vaaydo
@@ -25,6 +28,6 @@ jobs:
         run: |
           git config user.name "vaaydo-bot"
           git config user.email "vaaydo-bot@users.noreply.github.com"
-          git add data/*.parquet
+          git add data/*.parquet data/nse_holidays.csv
           git diff --cached --quiet || git commit -m "data: bundle through $(date +%F)"
           git push

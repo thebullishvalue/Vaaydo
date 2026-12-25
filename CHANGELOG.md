@@ -33,6 +33,10 @@ a table, a chart or a number looks. A change to that shared layer lands in every
   does). Pragyam's levels are recomputed from Jan 2025 on the cleaned history: the live-period book's Sharpe moves
   from 0.815 to 0.795 (116 of 609 days differ, by at most 0.21% a day).
 ### Changed
+- **NSE's holiday list is fetched by the system.** `scripts/panchang.py --fetch-holidays`, run nightly, finds NSE's
+  "Trading holidays for the calendar year" circular on nsearchives (honest user agent) whenever a year is missing
+  or provisional, from October for the next year, and loads it. 2027 is loaded from NSE/CMTR/78111 (22 Dec 2026):
+  10 trading holidays. Muharram is 16 Jun, not the estimated 15th, and Mahavir Jayanti (19 Apr) was missing.
 - The nightly refresh has a backup run at 06:47 IST, serialised with the first, for nights GitHub starts it late.
 - README's track-record table and signal.py's note on 2026 brought up to date.
 
