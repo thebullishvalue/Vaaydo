@@ -20,6 +20,7 @@ import pandas as pd
 from . import indices as I
 from . import pricing
 from .bundle import ROOT
+from .clock import today_ist
 from .config import RISK_FREE
 
 PANEL_B = ROOT / "index_panel.parquet"
@@ -178,7 +179,7 @@ def run(asof: date | None = None, progress=None) -> Desk:
     say(10, "loading index history")
     P = _bundle_or_store(PANEL_B, I.PANEL)
     P["date"] = pd.to_datetime(P["date"])
-    until = asof or date.today()
+    until = asof or today_ist()
     P = P[P["date"] <= pd.Timestamp(until)]
     last = P["date"].max()
     say(25, "reading new sessions")

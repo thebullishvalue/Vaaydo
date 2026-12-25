@@ -26,6 +26,7 @@ from typing import Iterable
 import pandas as pd
 import requests
 
+from ..clock import today_ist
 from ..config import DATA_DIR, UA
 
 log = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def fetch_day(d: date, session: requests.Session | None = None, force: bool = Fa
     if d.weekday() >= 5 or d < FIRST_UDIFF_DAY:
         return None
     key = f"{d:%Y%m%d}"
-    if key in _missing() and not force and (date.today() - d).days > 3:
+    if key in _missing() and not force and (today_ist() - d).days > 3:
         return None
     s = session or requests.Session()
     for attempt in range(4):
@@ -103,7 +104,7 @@ def fetch_day(d: date, session: requests.Session | None = None, force: bool = Fa
             time.sleep(2 ** attempt)
             continue
         if r.status_code == 404:
-            if (date.today() - d).days > 3:  # only remember settled absences
+            if (today_ist() - d).days > 3:  # only remember settled absences
                 with _holiday_file().open("a") as f:
                     f.write(key + "\n")
             return None
@@ -120,7 +121,7 @@ def fetch_day(d: date, session: requests.Session | None = None, force: bool = Fa
 
 def sync(start: date | None = None, end: date | None = None, progress=None) -> list[date]:
     """Ensure every trading day in [start, end] is cached. Returns the days available."""
-    end = end or date.today()
+    end = end or today_ist()
     start = max(start or FIRST_UDIFF_DAY, FIRST_UDIFF_DAY)
     s = requests.Session()
     days, d = [], start

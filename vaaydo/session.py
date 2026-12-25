@@ -16,12 +16,13 @@ import numpy as np
 import pandas as pd
 import requests
 
+from .clock import today_ist
 from .data import bhavcopy, equity
 
 
 def recent_sessions(n: int = 6, today: date | None = None, max_back: int = 20) -> list[date]:
     """The last `n` sessions whose F&O bhavcopy is published, newest last."""
-    today = today or date.today()
+    today = today or today_ist()
     s = requests.Session()
     got = []
     d = today

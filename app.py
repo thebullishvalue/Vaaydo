@@ -18,13 +18,14 @@ import streamlit as st
 warnings.filterwarnings("ignore")
 
 import ui.components as ui
-from ui.theme import inject_css, keep_day, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
+from ui.theme import inject_css, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
 from vaaydo import curator, index_desk, signal
+from vaaydo.clock import today_ist
 from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.8.1"
+VERSION = "7.8.2"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -55,10 +56,12 @@ def theme_choice() -> str:
 
 st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
 inject_css(theme=st.session_state["theme"])
+keep_pick("vaaydo_kind", "sb_kind", (STOCKS, INDICES), STOCKS)
+keep_pick("vaaydo_filter", "sb_universe", UNIVERSES, "All F&O stocks")
 keep_view("vaaydo_mode", "sb_mode", ("Single Date", "Historical Range"), "Single Date")
-keep_day("vaaydo_date", "sb_date", date.today(), date(2024, 10, 1))
-keep_day("vaaydo_start", "sb_start", date.today(), date(2024, 7, 8), date.today() - timedelta(days=365))
-keep_day("vaaydo_end", "sb_end", date.today(), date(2024, 7, 8))
+keep_day("vaaydo_date", "sb_date", today_ist(), date(2024, 10, 1))
+keep_day("vaaydo_start", "sb_start", today_ist(), date(2024, 7, 8), today_ist() - timedelta(days=365))
+keep_day("vaaydo_end", "sb_end", today_ist(), date(2024, 7, 8))
 # The terminal: the masthead once per process, yfinance and the engine's own log in the run trace.
 capture_library_output()
 route_logging(console, names=("vaaydo",))
@@ -147,7 +150,7 @@ def by_opened(df: pd.DataFrame, asof=None) -> pd.DataFrame:
     grouped: the side is told by its ink, not by where the row sits."""
     if df is None or not len(df):
         return df
-    nxt = pd.Timestamp(asof or date.today()) + pd.Timedelta(days=1)
+    nxt = pd.Timestamp(asof or today_ist()) + pd.Timedelta(days=1)
     opened = pd.to_datetime(df["entry_date"]) if "entry_date" in df else pd.Series(pd.NaT, index=df.index)
     if "action" in df:
         opened = opened.where(df["action"] != "ENTER", nxt)
@@ -171,7 +174,7 @@ with st.sidebar:
         universe = st.selectbox("Filter", UNIVERSES, key="sb_universe", label_visibility="collapsed")
     st.markdown('<div class="sidebar-title">Analysis Mode</div>', unsafe_allow_html=True)
     mode = st.selectbox("Mode", ["Single Date", "Historical Range"], key="sb_mode", label_visibility="collapsed")
-    today = date.today()
+    today = today_ist()
     if mode == "Single Date":
         st.markdown('<div class="sidebar-title">Analysis Date</div>', unsafe_allow_html=True)
         asof = st.date_input("Date", min_value=date(2024, 10, 1), max_value=today, key="sb_date",

@@ -11,6 +11,17 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.8.2] — 2026-12-26 — *The market you left it on*
+### Changed
+- **A refresh keeps the universe and its filter.** It used to come back at the default. Unlike a date it stays
+  until you change it.
+
+### Fixed
+- **"Today" is India's date, at any hour.** It was the server's, so where the server keeps UTC the app opened
+  on yesterday until 05:30.
+
+---
+
 ## [7.8.1] — 2026-12-25 — *Where you left it*
 ### Changed
 - **A refresh keeps the analysis mode and its dates**, the single date and both ends of the range. They come
