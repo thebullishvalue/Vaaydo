@@ -14,8 +14,12 @@ A position is a chain of LEGS, one per futures contract it was held in:
               k = 1 + 1.5 x (Pragyam's 20%-touch stop distance at the signal), decided on the
               close, executed at the next open; a stopped name stays out until its signal
               leaves the band
-    corporate actions   a split/bonus/demerger rescales the open leg's entry price and the
-              trailing levels by the exchange's adjustment factor, so P&L is continuous
+    corporate actions   as NSE treats an open future (vaaydo/corporate.py): a split, bonus or rights issue
+              rescales the leg's entry price, quantity and trailing levels; a special dividend is taken off
+              the entry price and the levels, so the ex-date drop is not profit or loss
+    demerger, merger    NSE expires every contract on the last session before the ex-date: the position is
+              closed that evening at the settlement price, and re-entered in the new contracts at the next
+              open if its signal still holds
     no next contract    when the roll is due and NSE has listed no later contract (the stock is
               leaving F&O), the position is closed at that close, as a roll would be
     F&O ban             no fresh position: no entry, and no roll (a roll opens the next contract).
@@ -63,7 +67,10 @@ class Leg:
     exit_date: pd.Timestamp | None = None
     exit_px: float | None = None
     exit_why: str | None = None
-    adj: float = 1.0                     # cumulative corporate-action factor applied to entry_px
+    adj: float = 1.0                     # entry_px x adj = the entry after NSE's adjustments (ratio, special dividend)
+
+    def adjust(self, f: float = 1.0, dividend: float = 0.0) -> None:
+        self.adj = (self.entry_px * self.adj * f - dividend) / self.entry_px
 
     def pnl(self, side: int, last: float | None = None) -> float:
         px = self.exit_px if self.exit_px is not None else last
@@ -101,8 +108,7 @@ class Market:
     """Futures prices in the shape the ledger needs: (date, symbol, expiry) -> open/close/lot,
     the active contract per (date, symbol), and corporate-action factors."""
 
-    def __init__(self, F: pd.DataFrame, ca: dict | None = None, roll_before: int = ROLL_BEFORE,
-                 resets: set | None = None):
+    def __init__(self, F: pd.DataFrame, ca: dict | None = None, roll_before: int = ROLL_BEFORE, events=None):
         F = F.copy()
         F["date"] = pd.to_datetime(F["date"])
         F["expiry"] = pd.to_datetime(F["expiry"])
@@ -129,14 +135,11 @@ class Market:
         self.c = Fi["close"].to_dict()
         self.lot = Fi["lot"].to_dict() if "lot" in Fi else {}
         from .book import corporate_action_factors
-        self.ca = corporate_action_factors(F)
-        self.ca.update(ca or {})
-        # demergers: NSE keeps the futures contract unadjusted (vaaydo/corporate.py); a position held into one
-        # is closed at the last close before it
-        if resets is None:
-            from .corporate import default_resets
-            resets = default_resets()
-        self.resets = set(resets)
+        if events is None:                                    # corporate events (vaaydo/corporate.py)
+            from .corporate import default_events
+            events = default_events()
+        self.ca = {**events.ratio, **corporate_action_factors(F), **(ca or {})}
+        self.dividend, self.settled = events.dividend, events.settled
 
     def px(self, d, s, e, which="close"):
         v = (self.c if which == "close" else self.o).get((d, s, e))
@@ -147,7 +150,7 @@ class Market:
 class Ledger:
     held: dict = field(default_factory=dict)          # symbol -> Position after the last decision
     closed: list = field(default_factory=list)        # (Position) closed positions
-    decisions: dict = field(default_factory=dict)     # symbol -> ("ENTER"|"EXIT"|"HOLD", reason) at the last date
+    decisions: dict = field(default_factory=dict)     # symbol -> ("ENTER"|"EXIT"|"HOLD"|"CLOSED", reason) at the last date
     banned: dict = field(default_factory=dict)        # symbol -> side: stopped out, waiting for the signal to reset
     asof: pd.Timestamp | None = None
 
@@ -175,18 +178,10 @@ def replay(M: Market, dates, model: dict, ratios: dict, mult: float = STOP_MULT,
                 p.best = o
                 p.pending = False
             leg = p.leg
-            if (d, s) in M.resets and p.last_close is not None and p.last_date is not None and p.last_date < d:
-                # a demerger: the gap is not profit or loss. Closed at the last close before it; the signal's
-                # ordinary rules re-enter it at the next open if it still holds
-                leg.exit_date, leg.exit_px, leg.exit_why = p.last_date, p.last_close, "demerger"
-                led.closed.append((p, "demerger: closed at the last close before it (NSE keeps the contract unadjusted)", d))
-                terminated[s] = True
-                del held[s]
-                continue
-            f = M.ca.get((d, s))
-            if f:                                                 # exchange adjusted the contract today
-                leg.adj *= f
-                p.best = p.best * f if p.best is not None else None
+            f, div = M.ca.get((d, s), 1.0), M.dividend.get((d, s), 0.0)
+            if (f != 1.0 or div) and leg.entry_date < d:          # NSE adjusted the contract this morning
+                leg.adjust(f, div)
+                p.best = p.best * f - div if p.best is not None else None
                 leg.lot = int(round(leg.lot / f)) if leg.lot else leg.lot
             c = M.px(d, s, leg.contract)
             if not np.isfinite(c) and d < leg.contract and (d, s) not in M.present:
@@ -200,6 +195,15 @@ def replay(M: Market, dates, model: dict, ratios: dict, mult: float = STOP_MULT,
             if np.isfinite(c):
                 p.best = c if p.best is None else (max(p.best, c) if p.side > 0 else min(p.best, c))
                 p.last_close, p.last_date = c, d
+            if (d, s) in M.settled:
+                # NSE expired every contract this evening (demerger, merger): closed at the settlement price
+                leg.exit_date, leg.exit_px, leg.exit_why = d, M.settled[(d, s)], "settled by NSE"
+                led.closed.append((p, "every contract settled by NSE (demerger or merger)", d))
+                terminated[s] = True
+                if p.stop is not None and np.isfinite(c) and ((c <= p.stop) if p.side > 0 else (c >= p.stop)):
+                    banned[s] = p.side                            # its close also hit the stop: not re-entered
+                del held[s]
+                continue
             nxt_contract = M.active.get((d, s))
             if nxt_contract is None and M.cal_pos.get(leg.contract, 10 ** 9) - M.cal_pos.get(d, 0) <= M.roll_before \
                     and np.isfinite(c):
@@ -226,7 +230,7 @@ def replay(M: Market, dates, model: dict, ratios: dict, mult: float = STOP_MULT,
                     p.best = p.best * (c_new / c_old) if p.best is not None else c_new   # trail in new-contract terms
         # ── 2) decisions at the close of d ──
         m = model.get(d, {})
-        decisions = {s: ("EXIT", "no next contract listed / contract stopped trading") for s in terminated}
+        decisions = {s: ("CLOSED", "already closed: no order") for s in terminated}
         exits = {}
         for s, p in held.items():
             if p.pending:
@@ -266,10 +270,11 @@ def replay(M: Market, dates, model: dict, ratios: dict, mult: float = STOP_MULT,
             for s in exits:
                 p = held[s]
                 leg = p.leg
-                f = M.ca.get((nd, s), 1.0)
+                f, div = M.ca.get((nd, s), 1.0), M.dividend.get((nd, s), 0.0)
                 o = M.px(nd, s, leg.contract, "open")
-                if f != 1.0:
-                    leg.adj *= f
+                if f != 1.0 or div:
+                    leg.adjust(f, div)
+                    leg.lot = int(round(leg.lot / f)) if leg.lot else leg.lot
                 leg.exit_date, leg.exit_px, leg.exit_why = nd, o, exits[s]
         held = new_held
         led.decisions = decisions

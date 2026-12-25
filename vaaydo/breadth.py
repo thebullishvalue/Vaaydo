@@ -177,7 +177,8 @@ def extend_live(raw: pd.DataFrame, spot: pd.Series, days) -> pd.DataFrame:
 
 
 # ── NSE sources: everything the desk's breadth needs, from NSE's own archive ────────────
-NSE_HEADERS = {"User-Agent": "vaaydo/7 (end-of-day research)"}
+from .config import UA  # noqa: E402
+NSE_HEADERS = {"User-Agent": UA}
 CM_OLD = "https://nsearchives.nseindia.com/content/historical/EQUITIES/{d:%Y}/{mon}/cm{d:%d}{mon}{d:%Y}bhav.csv.zip"
 IND_CLOSE = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{d:%d%m%Y}.csv"
 UDIFF_FROM = pd.Timestamp("2024-07-08")      # the old CM bhavcopy stops; sec_bhavdata_full carries on

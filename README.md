@@ -61,12 +61,12 @@ From the [v6 research log](docs/RESEARCH_V6.md):
 
 | Book (~30 names, on gross exposure, net of costs, 2019 – 24 Dec 2026) | Sharpe | Return / yr | Volatility | Worst drawdown | Losing years |
 |---|---|---|---|---|---|
-| **one lot of every name** (what VAAYDO trades) | 0.85 | 7.0% | 8.3% | −14.2% | 1 of 8 |
-| equal rupees in every name (research reference) | 0.78 | 5.7% | 7.3% | −17.4% | 1 of 8 |
+| **one lot of every name** (what VAAYDO trades) | 0.86 | 7.1% | 8.2% | −14.3% | 1 of 8 |
+| equal rupees in every name (research reference) | 0.75 | 5.6% | 7.4% | −17.8% | 2 of 8 |
 
 Lots differ in rupee size, so the one-lot book is not exactly balanced: it has averaged 12%
-net long of gross (−4% to +28%), with a beta to NIFTY of 0.04; with that removed its Sharpe
-is 0.81. A modest edge from stock selection, not from the market. (2019 – Jul 2024 lot sizes
+net long of gross (−10% to +34% on nine days in ten), with a beta to NIFTY of 0.05; with that removed its Sharpe
+is 0.80. A modest edge from stock selection, not from the market. (2019 – Jul 2024 lot sizes
 are estimated from NSE's traded value and contracts, within 1%: NSE's file then had none.)
 Designed on 2024–25 and confirmed on 2019–22, which no design choice had seen. Flat in
 2023 – mid-2024. Expect losing years.
@@ -81,9 +81,12 @@ Designed on 2024–25 and confirmed on 2019–22, which no design choice had see
 * No fresh position in a stock during its **F&O ban** (open interest above 95% of the
   market-wide limit): the entry waits until the ban lifts. Tomorrow's ban list is read the
   evening before and shown on the screen.
-* Splits, bonuses and demergers rescale entry, stop and lot by the exchange's factor,
-  confirmed by the price jump, so P&L is continuous and lot revisions aren't mistaken
-  for corporate actions.
+* Corporate actions are booked as NSE treats an open future, read from its own F&O file: a
+  split, bonus or rights issue rescales entry, stop and quantity; a special dividend is taken
+  off entry and stop, so the ex-date drop is not a loss; in a demerger NSE closes every
+  contract the evening before, and so does the book.
+* The published track record is the live engine's own output: every night it is recomputed
+  from Jan 2025 and any day that differs by more than 0.01% raises a warning.
 * The backtest simulator and the live ledger hold identical books (checked at 97 dates),
   and every leg ever booked is checked against the exchange files ([audit](docs/AUDIT.md)).
 * A stock leaving F&O (no next contract listed) is closed at its due roll; a contract that

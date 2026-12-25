@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .book import corporate_action_factors
+from .config import UA
 from .data import bhavcopy
 
 ROOT = Path(__file__).resolve().parent.parent / "data"
@@ -42,12 +42,29 @@ def sessions_only(h: pd.DataFrame) -> pd.DataFrame:
     return h[(d.dt.weekday < 5) & ~d.isin(hol)]
 
 
-def _demergers() -> pd.DataFrame:
-    from . import corporate as C, renames as RN
-    try:
-        return C.load(RN.detect(pd.read_parquet(FUT)))
-    except Exception:
-        return pd.DataFrame(columns=["date", "symbol", "kind", "ratio"])
+def extended_history(symbols, until, events=None, renames: dict | None = None, yahoo_for_new: bool = False) -> pd.DataFrame:
+    """The shipped price history carried to `until` with NSE's own bars, and made continuous across the splits,
+    bonuses, rights issues and special dividends since it ends (vaaydo/corporate.py). One function for the nightly
+    refresh and the live run, so both compute the same levels. The shipped history was cleaned once against NSE's
+    closes; downloading it again would bring back Yahoo's misdated adjustments. `yahoo_for_new`: a stock that has
+    just joined F&O gets its past from Yahoo."""
+    from . import corporate as C
+    from .data import history
+    until = pd.Timestamp(until)
+    h = pd.read_parquet(HIST)
+    h["date"] = pd.to_datetime(h["date"])
+    if renames:
+        h["symbol"] = h["symbol"].replace(renames)
+    h = h[h["symbol"].isin(set(symbols)) & (h["date"] <= until)].drop_duplicates(["symbol", "date"], keep="last")
+    end = h["date"].max()
+    gap = len(pd.bdate_range(end + pd.Timedelta(days=1), until)) + 2
+    old = history.fill_from_nse(h, sorted(set(h["symbol"])), until, lookback=max(10, gap))
+    old = C.back_adjust(old, events if events is not None else C.default_events(), after=end)
+    new = sorted(set(symbols) - set(h["symbol"]))
+    if new and yahoo_for_new:
+        y = history.load(new, refresh=True, until=until)          # already carries its own past adjustments
+        old = pd.concat([old, y[[c for c in y.columns if c in old.columns]]], ignore_index=True)
+    return old.reset_index(drop=True)
 
 
 def write_history(h: pd.DataFrame, symbols) -> None:
@@ -74,13 +91,14 @@ def futures_rows(days) -> pd.DataFrame:
     return f
 
 
-def pragyam_rows(symbols, since: pd.Timestamp, until: pd.Timestamp | None = None, history_df=None) -> pd.DataFrame:
+def pragyam_rows(symbols, since: pd.Timestamp, until: pd.Timestamp | None = None, history_df=None,
+                 events=None) -> pd.DataFrame:
     """Pragyam's daily levels, as ratios to the close, for dates in [since, until]."""
     from . import pragyam as PG
     from .data import history
     from . import corporate as C
     h = history_df if history_df is not None else history.load(sorted(symbols), until=until)
-    h = C.back_adjust(sessions_only(h), _demergers())       # demerger gaps are not volatility (vaaydo/corporate.py)
+    h = C.back_adjust(sessions_only(h), events if events is not None else C.default_events())   # demerger gaps are not volatility
     out = []
     for s, d in h[h["symbol"].isin(symbols)].groupby("symbol"):
         d = d.set_index("date").sort_index()[["open", "high", "low", "close"]]
@@ -108,7 +126,7 @@ def sectors() -> pd.DataFrame:
     import io
     import requests
     r = requests.get("https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv",
-                     headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+                     headers={"User-Agent": UA}, timeout=30)
     r.raise_for_status()
     x = pd.read_csv(io.StringIO(r.text))
     return x.rename(columns={"Symbol": "symbol", "Industry": "industry", "Company Name": "name"})[["symbol", "name", "industry"]]
@@ -142,6 +160,7 @@ def refresh(progress=print) -> None:
         d += timedelta(days=1)
     if not new_days:
         progress(f"nothing new after {last}")
+        fill_gaps(progress)                 # a file that failed on an earlier night is tried again
         return
     rows = []
     for d in new_days:
@@ -154,21 +173,19 @@ def refresh(progress=print) -> None:
     F = pd.read_parquet(FUT)
     pd.concat([F, futures_rows(new_days)], ignore_index=True).drop_duplicates(["date", "symbol", "expiry"], keep="last") \
         .to_parquet(FUT, index=False, compression="zstd")
-    try:                                   # demergers and splits in the new sessions (vaaydo/corporate.py)
-        from . import corporate as C
-        prev = [last] if bhavcopy.fetch_day(last) is not None else []    # the bundle's last session, for comparison
-        ev = C.detect(prev + list(new_days), bhavcopy.load_day)
-        if len(ev):
-            Fa = pd.read_parquet(FUT)
-            Fa["date"] = pd.to_datetime(Fa["date"])
-            ev = C.classify(ev, corporate_action_factors(Fa))
-            old_ev = pd.read_parquet(C.EVENTS) if C.EVENTS.exists() else ev.iloc[0:0]
-            pd.concat([old_ev, ev], ignore_index=True).drop_duplicates(["date", "symbol"], keep="last") \
-                .to_parquet(C.EVENTS, index=False)
-            progress(f"corporate events: {', '.join(f'{s} {k}' for s, k in zip(ev['symbol'], ev['kind']))}")
-            C.default_resets.cache_clear()
-    except Exception as e:
-        progress(f"WARNING: corporate events not checked ({type(e).__name__}: {e})")
+    from . import corporate as C           # corporate events of the new sessions; a failure here stops the refresh:
+    prev = last if bhavcopy.fetch_day(last) is not None else None      # a missed demerger or dividend is a wrong book
+    if prev is None:
+        raise RuntimeError(f"NSE's file for {last} could not be read: corporate events cannot be checked")
+    ev = C.detect(new_days, bhavcopy.load_day, prev=prev)
+    if len(ev):
+        old_ev = pd.read_parquet(C.EVENTS) if C.EVENTS.exists() else ev.iloc[0:0]
+        pd.concat([old_ev, ev], ignore_index=True).drop_duplicates(["date", "symbol", "kind"], keep="last") \
+            .to_parquet(C.EVENTS, index=False)
+        progress(f"corporate events: {', '.join(f'{s} {k} {v:g}' for s, k, v in zip(ev['symbol'], ev['kind'], ev['value']))}")
+        for x in C.unexplained(ev).itertuples():
+            progress(f"WARNING: {x.symbol} {x.date:%d %b %Y}: strikes changed in a way neither a dividend nor a ratio explains")
+    C.default_events.cache_clear()
     P = pd.read_parquet(PRG)
     Fb = pd.read_parquet(FUT, columns=["date", "symbol"])
     Fb["date"] = pd.to_datetime(Fb["date"])
@@ -176,9 +193,9 @@ def refresh(progress=print) -> None:
     from . import renames as RN
     ren = RN.detect(pd.read_parquet(FUT))
     syms = sorted({ren.get(x, x) for x in Fb.loc[Fb["date"].isin(recent), "symbol"]})   # in F&O now, current names
-    from .data import history
-    h = history.load(syms, refresh=True, until=new_days[-1])         # lagging Yahoo bars filled from NSE
-    newp = pragyam_rows(syms, pd.Timestamp(new_days[0]), until=pd.Timestamp(new_days[-1]), history_df=h)
+    events = C.load(ren)
+    h = extended_history(syms, new_days[-1], events, ren, yahoo_for_new=True)
+    newp = pragyam_rows(syms, pd.Timestamp(new_days[0]), until=pd.Timestamp(new_days[-1]), history_df=h, events=events)
     write_history(h, syms)
     have = set(newp.loc[pd.to_datetime(newp["date"]) == pd.Timestamp(new_days[-1]), "symbol"]) if len(newp) else set()
     lost = sorted(set(syms) - have)
@@ -197,7 +214,7 @@ def refresh(progress=print) -> None:
 
 def refresh_index(new_days, progress=print) -> None:
     """Append the index desk's readings, participant OI, the F&O ban list and India VIX."""
-    from . import banlist, indices as I
+    from . import indices as I
     p = ROOT / "index_panel.parquet"
     if p.exists():
         P = pd.read_parquet(p)
@@ -215,18 +232,6 @@ def refresh_index(new_days, progress=print) -> None:
             X["date"] = pd.to_datetime(X["date"])
             X["lot"] = X["lot"].where(X["lot"] > 0)
             X.drop_duplicates(["date", "symbol", "expiry"], keep="last").to_parquet(fx, index=False)
-    q = ROOT / "participant_oi.parquet"
-    if q.exists():
-        Q = pd.read_parquet(q)
-        add = [x for x in (I.participant_day(d) for d in new_days) if x is not None]
-        if add:
-            pd.concat([Q, *add], ignore_index=True).drop_duplicates(["date", "client"], keep="last").to_parquet(q, index=False)
-    b = ROOT / "banlist.parquet"
-    if b.exists():
-        B = pd.read_parquet(b)
-        add = [(pd.Timestamp(d), s) for d in new_days for s in ((banlist.day(d) or []) + [""])]
-        pd.concat([B, pd.DataFrame(add, columns=["date", "symbol"])], ignore_index=True).drop_duplicates() \
-            .to_parquet(b, index=False)
     br = ROOT / "breadth_nse.parquet"
     if br.exists() and p.exists():
         from . import breadth as BR
@@ -234,18 +239,7 @@ def refresh_index(new_days, progress=print) -> None:
         P = pd.read_parquet(p)
         spot = P[P["symbol"] == "NIFTY"].assign(date=lambda x: pd.to_datetime(x["date"])).set_index("date")["spot"]
         BR.extend_live(raw, spot, [pd.Timestamp(d) for d in new_days]).to_parquet(br, index=False, compression="zstd")
-    v = ROOT / "vix.parquet"
-    try:                                         # India VIX from NSE's index-close file, appended
-        x = I.vix_nse(new_days)
-        if len(x):
-            old = pd.read_parquet(v) if v.exists() else pd.DataFrame(columns=["date", "vix"])
-            old["date"] = pd.to_datetime(old["date"])
-            new = x.rename("vix").rename_axis("date").reset_index()
-            pd.concat([old, new]).drop_duplicates("date", keep="last").sort_values("date").to_parquet(v, index=False)
-        if len(x) < len(new_days):
-            progress(f"WARNING: India VIX missing for {len(new_days) - len(x)} of {len(new_days)} new sessions")
-    except Exception as e:
-        progress(f"WARNING: India VIX not refreshed ({e})")
+    fill_gaps(progress)
     progress("index desk data refreshed")
     # the holiday list drives sessions-to-expiry beyond the last file: warn while it is provisional
     hol = pd.read_csv(ROOT / "nse_holidays.csv")
@@ -253,3 +247,51 @@ def refresh_index(new_days, progress=print) -> None:
     nxt_year = str(date.today().year + (1 if date.today().month == 12 else 0))
     if len(prov) or not hol["date"].astype(str).str.startswith(nxt_year).any():
         progress(f"WARNING: data/nse_holidays.csv has {len(prov)} provisional dates; update it from NSE's holiday circular")
+
+
+GAP_SESSIONS = 15           # how far back a missing file is tried again
+
+
+def fill_gaps(progress=print) -> None:
+    """Participant OI, the F&O ban list and India VIX: append every recent session a file lacks, the new ones and any
+    whose download failed on an earlier night. What NSE still does not serve is reported and stays missing: a ban list
+    that could not be read is never stored as a day without bans."""
+    from . import banlist, indices as I
+    F = pd.read_parquet(FUT, columns=["date"])
+    recent = sorted(pd.to_datetime(F["date"]).unique())[-GAP_SESSIONS:]
+
+    def lacking(path):
+        x = pd.read_parquet(path)
+        x["date"] = pd.to_datetime(x["date"])
+        have = set(x["date"])
+        return x, [pd.Timestamp(d) for d in recent if d not in have]
+
+    def participant(d):
+        x = I.participant_day(d.date())
+        return None if x is None or x.empty else x
+
+    def bans(d):
+        x = banlist.day(d.date())
+        return None if x is None else pd.DataFrame({"date": d, "symbol": [*x, ""]})      # "" records that it was read
+
+    def vix(d):
+        x = I.vix_nse([d])
+        return None if x.empty else x.rename("vix").rename_axis("date").reset_index()
+
+    for name, label, read in (("participant_oi", "participant OI", participant), ("banlist", "F&O ban list", bans),
+                              ("vix", "India VIX", vix)):
+        p = ROOT / f"{name}.parquet"
+        if not p.exists():
+            continue
+        x, need = lacking(p)
+        got, failed = [], []
+        for d in need:
+            try:
+                r = read(d)
+            except Exception:
+                r = None
+            got, failed = (got + [r], failed) if r is not None else (got, failed + [d])
+        if got:
+            pd.concat([x, *got], ignore_index=True).drop_duplicates().sort_values("date", kind="stable").to_parquet(p, index=False)
+        if failed:
+            progress(f"WARNING: {label} missing for {', '.join(f'{d:%d %b %Y}' for d in failed)}; tried again tomorrow")

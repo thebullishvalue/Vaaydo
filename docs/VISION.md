@@ -67,8 +67,8 @@ spreads in every test.
    on real futures contracts for both the backtest and the screen.
 2. **Contracts are real.** A position entered in June was entered in a June contract
    and rolled each month; the ticket shows every leg, with the lot size of that leg.
-3. **Nothing is adjusted silently.** Splits, bonuses and demergers are applied with the
-   exchange's own factor, and shown.
+3. **Nothing is adjusted silently.** Corporate actions are applied as NSE applies them
+   to an open future, and shown.
 4. **Evidence beside every claim.** The track record is shown at the size of book the
    reader would run; a book too small to be the strategy says so.
 5. **No look-ahead anywhere.** Every reading uses only data published by that close;

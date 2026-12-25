@@ -15,10 +15,10 @@ from functools import lru_cache
 import pandas as pd
 import requests
 
-from .config import DATA_DIR
+from .config import DATA_DIR, UA
 
 URL = "https://nsearchives.nseindia.com/archives/fo/sec_ban/fo_secban_{d:%d%m%Y}.csv"
-HEADERS = {"User-Agent": "vaaydo/6 (end-of-day research)"}
+HEADERS = {"User-Agent": UA}
 PATH = DATA_DIR / "panels" / "banlist.parquet"
 
 
@@ -77,17 +77,28 @@ def banned() -> frozenset:
     return frozenset()
 
 
-def live(dates) -> frozenset:
-    """The shipped list plus any sessions after it (fetched from NSE), for the live replay."""
-    base = set(banned())
-    known = max((d for d, _ in base), default=pd.Timestamp("2024-07-01"))
+def fetched() -> set:
+    """Sessions whose list the shipped bundle holds (an empty list is recorded as one row with no symbol)."""
+    from .bundle import ROOT
+    p = ROOT / "banlist.parquet"
+    return set(pd.to_datetime(pd.read_parquet(p, columns=["date"])["date"])) if p.exists() else set()
+
+
+def live(dates, retry: int = 15) -> tuple[frozenset, list]:
+    """(the shipped list plus the recent sessions it lacks, fetched from NSE; the sessions NSE's file could not be
+    read for). A session that failed to download is reported, never taken as a day without bans."""
+    base, have = set(banned()), fetched()
     s = requests.Session()
-    for d in dates:
-        d = pd.Timestamp(d)
-        if d > known:
-            for sym in day(d.date(), s) or []:
-                base.add((d, sym))
-    return frozenset(base)
+    missing = []
+    for d in [pd.Timestamp(x) for x in list(dates)[-retry:]]:
+        if d in have:
+            continue
+        x = day(d.date(), s)
+        if x is None:
+            missing.append(d)
+        for sym in x or []:
+            base.add((d, sym))
+    return frozenset(base), missing
 
 
 def next_session(d) -> tuple[pd.Timestamp, list[str] | None]:

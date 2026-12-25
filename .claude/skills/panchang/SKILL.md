@@ -48,6 +48,7 @@ from the circular's text, use `--holidays file.txt --source "NSE circular <no.>"
    - `python3 -m pytest -q`
    - `PYTHONPATH=. python3 scripts/audit/invariants.py`
    - `PYTHONPATH=. python3 scripts/audit/legs.py`
+   - `PYTHONPATH=. python3 scripts/audit/track.py` (the published record is the engine's own)
 
    If holidays changed, roll dates can move: say which open positions' "roll on" dates changed.
 

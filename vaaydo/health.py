@@ -15,8 +15,7 @@ a shown status changes only after the new verdict has held for 5 consecutive ses
                red    below the worst 6 months on record
 
 refresh() runs with the nightly bundle refresh: it extends data/track_record.parquet with the sessions after it ends
-(the same engine on the shipped bundle; it agrees day for day with the research store's book where they overlap
-in Q4 2026) and writes data/health.parquet (the daily ICs).
+(the same engine on the shipped bundle), checks the sessions it already holds against the engine's, and writes data/health.parquet (the daily ICs).
 """
 from __future__ import annotations
 
@@ -58,7 +57,7 @@ def _bundle():
 def outcomes(F: pd.DataFrame, P) -> pd.DataFrame:
     """date, symbol, y: the futures return from the next session's open to the close H sessions later, rolled
     across expiries the way the book rolls (each day in the contract active that day), minus the day's mean, over
-    trailing 63-session volatility x sqrt(H). NaN where a split, bonus or demerger falls inside the window.
+    trailing 63-session volatility x sqrt(H). A special dividend is credited; NaN where a ratio or demerger falls inside.
     (Before 25 Dec 2026 the window stayed in the fill day's contract, which dropped the sessions 5-9 before
     each expiry: docs/AUDIT.md, fifth pass, M1.)"""
     cal = list(P.cal)
@@ -72,11 +71,14 @@ def outcomes(F: pd.DataFrame, P) -> pd.DataFrame:
     A["c"] = c.reindex(key).values
     A["cp"] = c.reindex(pd.MultiIndex.from_arrays([prev, A["symbol"], A["expiry"]])).values
     A["o"] = o.reindex(key).values
+    if P.dividend:                                  # NSE carries the future forward at yesterday's price less D
+        A["cp"] -= np.array([P.dividend.get(k, 0.0) for k in zip(A["date"], A["symbol"])])
     R = np.log(A.pivot(index="date", columns="symbol", values="c") / A.pivot(index="date", columns="symbol", values="cp"))
     OC = np.log(A.pivot(index="date", columns="symbol", values="c") / A.pivot(index="date", columns="symbol", values="o"))
     R, OC = R.reindex(cal), OC.reindex(cal)
     ev = pd.DataFrame(False, index=R.index, columns=R.columns)
-    for (d, s) in set(P.ca) | set(getattr(P, "resets", set())):
+    fresh = {(cal[pos[d] + 1], s) for (d, s) in P.settled if d in pos and pos[d] + 1 < len(cal)}   # new contracts
+    for (d, s) in set(P.ca) | fresh:
         if d in ev.index and s in ev.columns:
             ev.loc[d, s] = True
     R = R.mask(ev)
@@ -143,8 +145,17 @@ def held(verdicts: list) -> str:
     return status
 
 
-def assess(ic: pd.DataFrame, T: pd.DataFrame) -> dict:
-    """The two verdicts and their figures, by the rules in this module's docstring."""
+def assess(ic: pd.DataFrame, T: pd.DataFrame, asof=None) -> dict | None:
+    """The two verdicts and their figures, by the rules in this module's docstring, as known at the close of `asof`
+    (default: the last session). None where fewer than six months were known."""
+    if asof is not None:
+        T = T[T.index <= pd.Timestamp(asof)]
+        cal = T.index
+        if len(cal) <= H:
+            return None
+        ic = ic[ic.index <= cal[-1 - H]]                # a score of day t is graded at the close of t + H
+    if ic["score"].notna().sum() < WINDOW or len(T) <= WINDOW:
+        return None
     s = ic["score"]
     ref = float(s[(s.index >= REF[0]) & (s.index <= REF[1])].mean())
 
@@ -155,7 +166,7 @@ def assess(ic: pd.DataFrame, T: pd.DataFrame) -> dict:
         return v, m6_, se6_, n6_, m12_
 
     sd = s.dropna()
-    raw_sig = [signal_on(sd.iloc[:k])[0] for k in range(max(WINDOW, len(sd) - 40), len(sd) + 1)]
+    raw_sig = [signal_on(sd.iloc[:k])[0] for k in range(WINDOW, len(sd) + 1)]      # from the first full window: one path
     sig_raw, m6, se6, n6, m12 = signal_on(sd)
     r = T["one_lot"].dropna()
     roll = (1 + r).rolling(WINDOW).apply(np.prod, raw=True) - 1
@@ -167,7 +178,7 @@ def assess(ic: pd.DataFrame, T: pd.DataFrame) -> dict:
         worst_ = float(past_.min()) if len(past_) else np.nan
         return ("red" if now_ < worst_ else ("amber" if pctl_ < 0.10 else "green")), now_, pctl_, worst_
 
-    raw_ret = [returns_on(k)[0] for k in range(len(roll) - 40, len(roll) + 1)]
+    raw_ret = [returns_on(k)[0] for k in range(max(2 * WINDOW, len(roll) - 5 * YEAR), len(roll) + 1)]
     ret_raw, now, pctl, worst = returns_on(len(roll))
     sig, ret = held(raw_sig), held(raw_ret)
     rows = []
@@ -193,13 +204,30 @@ def extend_track_record(T: pd.DataFrame, R: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([T, add[T.columns.intersection(add.columns)]])
 
 
+CHECK_FROM = pd.Timestamp("2025-01-01")     # by then a book started empty at the bundle's start is the same book
+
+
+def disagreement(T: pd.DataFrame, R: pd.DataFrame, tol: float = 1e-4) -> pd.Series:
+    """Sessions from CHECK_FROM where the shipped record and the engine differ by more than `tol` of return."""
+    a = T.loc[T.index >= CHECK_FROM, "one_lot"].astype(float)
+    b = R["ret_lot"].reindex(a.index).astype(float)
+    d = (a - b).abs()
+    return d[(d > tol) | b.isna()]
+
+
 def refresh(progress=print) -> None:
     from . import book as B
     F, inp, sc, st, ban = _bundle()
     P = B.Prices(F)
     R = B.simulate(sc[["date", "symbol", "score"]], P, enter=0.05, stay=0.15, stops=st, stop_mult=1.5, trail=True,
                    ban_after_stop=True, fno_ban=ban)
-    T = extend_track_record(pd.read_parquet(TRACK), R)
+    T = pd.read_parquet(TRACK)
+    T.index = pd.to_datetime(T.index)
+    off = disagreement(T, R)
+    if len(off):
+        progress(f"WARNING: the shipped track record differs from the engine on {len(off)} sessions, most on "
+                 f"{off.idxmax():%d %b %Y} ({off.max():.2%}); rebuild it with scripts/track_record.py")
+    T = extend_track_record(T, R)
     T.index.name = None
     T.to_parquet(TRACK)
     ic = daily_ic(inp, sc, outcomes(F, P))

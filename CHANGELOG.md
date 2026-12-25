@@ -11,6 +11,33 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.7.0] — 2026-12-25 — *The sixth audit: the record is the engine's own*
+### Fixed
+- **The track record is rebuilt from 2019 and now matches the engine.** The published one skipped days on a list of
+  price jumps, one of them a real crash (POLICYBZR, 24 Sep 2026, ₹2.32 lakh on a lot). Rebuilt from NSE's archive with
+  no such list: Sharpe 0.86, 7.1% a year, worst drawdown −14.3% (was 0.85, 7.0%, −14.2%). The crash lowers it and the
+  special dividends below raise it. 2026 so far is +0.3%, not +0.9%. The nightly refresh now recomputes every session
+  since 2025 and warns if one differs.
+- **Special dividends are no longer booked as losses.** NSE carries an open future forward less the dividend; VAAYDO now
+  takes it off the entry and the stop. Fifteen on held positions since Jul 2024: +₹1.81 lakh, and no false stops.
+- **Demergers are booked on the right evening.** NSE closes every contract the evening before the ex-date. VAAYDO sees
+  it that evening, on Streamlit Cloud too, closes the position at NSE's settlement price, and re-enters in the new
+  contract if the signal holds. 7.6.0 did this a day late, missed ITC and Hindustan Unilever, and could book the gap when
+  an exit was already due. Rights issues now rescale a position as NSE does.
+- **No order for a position that is already closed.** A contract closed by NSE, or at its last roll, is a note and a
+  closed trade, not an exit ticket for the next morning.
+- **A file NSE fails to serve is never read as "nothing happened".** A missing F&O ban list, participant file or VIX is
+  reported and tried again for 15 sessions; an unread ban list had been stored as a day without bans.
+- **Stops come from a cleaned price history.** Checked against NSE's closes: 57 repeated bars, 5 misdated adjustments
+  (Trent's stop had sat 47% away in January 2026) and a missing bar. The nightly refresh extends it with NSE's own bars
+  and no longer downloads it from Yahoo each night.
+- **A past date shows the health known that evening**, not today's; and the status can no longer flicker.
+- Diwali 2027 counts as a session (Muhurat trading). Every request states who it is from.
+### Added
+- scripts/audit/track.py (record against engine), scripts/rebuild_legacy.py (the 2018 – 2024 store from NSE's archive).
+
+---
+
 ## [7.6.0] — 2026-12-25 — *The fifth audit: demergers, a full health measure, no flicker*
 ### Fixed
 - **Demergers no longer read as profit or loss.** NSE keeps the futures contract running unadjusted through a

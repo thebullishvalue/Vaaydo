@@ -14,6 +14,8 @@ from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("VAAYDO_DATA", Path.home() / ".vaaydo"))
 
+UA = "vaaydo/7 (end-of-day research)"   # every request to NSE and its index site says who it is
+
 TRADING_DAYS = 252
 RISK_FREE = 0.065  # ~ Indian 3M T-bill; only used for discounting in Black-76.
 

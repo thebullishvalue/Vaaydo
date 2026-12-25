@@ -24,7 +24,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.6.0"
+VERSION = "7.7.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -310,11 +310,12 @@ def track() -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
-def health_state() -> dict | None:
-    """The book's health (vaaydo/health.py), from the ICs the nightly refresh ships. None if not shipped yet."""
+def health_state(asof=None) -> dict | None:
+    """The book's health (vaaydo/health.py) as known at the close of `asof`, from the ICs the nightly refresh ships.
+    None if not shipped yet or fewer than six months were known."""
     from vaaydo import health as HM
     try:
-        return HM.assess(pd.read_parquet(HM.HEALTH), track())
+        return HM.assess(pd.read_parquet(HM.HEALTH), track(), asof)
     except Exception:
         return None
 
@@ -547,7 +548,7 @@ else:
                                   ("Book after next open", f"{int((held['side'] == 'LONG').sum()) if len(held) else 0} L · "
                                                            f"{int((held['side'] == 'SHORT').sum()) if len(held) else 0} S")])
 notices = refreshed_notice()
-HS = health_state() if not RANGE else None
+HS = health_state(r.asof) if not RANGE else None
 if HS and (HS["signal"] != "green" or HS["returns"] != "green"):
     worst = "red" if "red" in (HS["signal"], HS["returns"]) else "amber"
     # the caution colour for amber as for red, as the Signal and Returns cards paint them (the rail has no stronger
@@ -704,7 +705,7 @@ def tickets(df: pd.DataFrame, kind: str):
             adj = p.get("first_adj")
             opened = f"{px(p['first_px'])} · {fmt_date(p['entry_date'])} · {fut(p['first_contract'])}"
             if adj is not None and np.isfinite(adj) and adj != 1.0:
-                opened += f" (= {px(p['first_px'] * adj)} after a ×{adj:.3g} split/bonus)"
+                opened += f" (= {px(p['first_px'] * adj)} after NSE's adjustment)"
             now_in = fut(p["contract"]) if p["legs"] == 1 else \
                 f"{fut(p['contract'])} · rolled {fmt_date(p['leg_since'])} at {px(p['leg_px'])}"
         roll = "—" if kind == "EXIT" or p.get("roll_on") is None or pd.isna(p.get("roll_on")) else \
@@ -1128,7 +1129,7 @@ if meta.get("mode") == "Single Date":
             "Stop": "trailing: 1.5 × Pragyam's 20%-touch stop distance from the best close, decided on the close, filled next open",
             "STOPPED": "stopped out; no re-entry until the score leaves the band",
             "Near entry (READY)": "rank inside 85–95% (or 5–15%) and moved toward the entry line over five sessions",
-            "Quantity": "shares held: one lot at entry; a roll takes the new contract's lot; a split or bonus rescales it; "
+            "Quantity": "shares held: one lot at entry; a roll takes the new contract's lot; a split, bonus or rights issue rescales it; "
                         "NSE revising the lot of a running contract does not change it",
             "Risk to stop": "rupees lost from today's close if the position exits at its stop",
             "Range, 10 sessions (80%)": "Pragyam's calibrated band: the price stayed inside it 80% of the time over 10 sessions",
@@ -1137,7 +1138,9 @@ if meta.get("mode") == "Single Date":
             "Event priced": "the nearest expiry's ATM IV is 8%+ above the next expiry's: the options price a known event",
             "Contract": "shown with its expiry date: the nearest expiry with more than 3 sessions left on the fill day (expiries "
                         "moved for holidays are taken as NSE lists them); rolled at the close 3 sessions before expiry",
-            "Corporate actions": "splits, bonuses and demergers rescale entry, stop and lot by the exchange's factor",
+            "Corporate actions": "as NSE treats an open future. Split, bonus, rights issue: entry, stop and quantity rescaled. Special dividend: taken "
+                                 "off entry and stop, so the ex-date drop is not a loss. Demerger or merger: NSE closes every contract the evening "
+                                 "before; the position is closed there and re-entered in the new contract if its signal holds",
             "Renamed stocks": "a renamed symbol (ZOMATO → ETERNAL, …) is one continuous position and signal; past legs show "
                               "the name they traded under",
             "F&O ban": "no new position and no roll while a stock is in the ban; a held contract rolls on the first "

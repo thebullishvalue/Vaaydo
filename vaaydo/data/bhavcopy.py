@@ -26,13 +26,13 @@ from typing import Iterable
 import pandas as pd
 import requests
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, UA
 
 log = logging.getLogger(__name__)
 
 URL = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d:%Y%m%d}_F_0000.csv.zip"
 FIRST_UDIFF_DAY = date(2024, 7, 8)
-HEADERS = {"User-Agent": "vaaydo/5 (end-of-day research)"}
+HEADERS = {"User-Agent": UA}
 
 COLS = {
     "FinInstrmTp": "inst", "TckrSymb": "symbol", "XpryDt": "expiry", "StrkPric": "strike",

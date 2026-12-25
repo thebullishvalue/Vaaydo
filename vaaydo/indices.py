@@ -37,14 +37,14 @@ import pandas as pd
 from scipy.special import ndtr
 
 from . import pricing
-from .config import DATA_DIR, RISK_FREE
+from .config import DATA_DIR, UA, RISK_FREE
 
 INDICES = ("NIFTY", "BANKNIFTY")
 YAHOO = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "VIX": "^INDIAVIX"}
 PANEL = DATA_DIR / "panels" / "index_panel.parquet"
 PART = DATA_DIR / "panels" / "participant_oi.parquet"
 PART_URL = "https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_{d:%d%m%Y}.csv"
-HEADERS = {"User-Agent": "vaaydo/6 (end-of-day research)"}
+HEADERS = {"User-Agent": UA}
 GEX_DTE = 60          # options further out carry little gamma; leaving them out avoids stale far strikes
 
 

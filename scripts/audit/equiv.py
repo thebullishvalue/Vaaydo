@@ -23,7 +23,7 @@ for d in cps:
     # those whose exit was decided at d's close (they leave at d+1's open)
     L = {f"{s}{'+' if p.side > 0 else '-'}" for s, p in led.held.items() if not p.pending}
     L |= {f"{p.symbol}{'+' if p.side > 0 else '-'}" for p, why, dd in led.closed if dd == d and p.legs
-          and p.legs[-1].exit_why not in ('no next contract', 'contract stopped trading')}
+          and p.legs[-1].exit_why not in ('no next contract', 'contract stopped trading', 'settled by NSE')}
     S = sim[d]
     if L != S:
         mism += 1

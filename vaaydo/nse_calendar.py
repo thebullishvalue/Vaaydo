@@ -5,7 +5,8 @@ Sessions to an expiry decide when a position rolls (3 sessions before expiry). F
 already traded, the sessions are the files themselves. For dates ahead, they are weekdays
 minus the exchange's holidays, known in advance:
 
-    data/nse_holidays.csv   past holidays (weekdays with no NSE file) and announced ones
+    data/nse_holidays.csv   past holidays (weekdays with no NSE file) and announced ones; a Diwali holiday
+                            marked "Muhurat session" is traded in the evening and counts as a session
     listed expiries         NSE moves an expiry off its standard weekday (the last Tuesday of the
                             month for stock F&O) only for a holiday, so a listed expiry earlier
                             than its month's last Tuesday marks that Tuesday a holiday
@@ -29,6 +30,8 @@ def listed() -> tuple:
     if not CSV.exists():
         return ()
     x = pd.read_csv(CSV)
+    # Diwali's holiday has an evening Muhurat session with its own F&O file: it is a session, not a gap
+    x = x[~x["source"].astype(str).str.contains("Muhurat session")]
     return tuple(pd.to_datetime(x["date"]).dt.date)
 
 

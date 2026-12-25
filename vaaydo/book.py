@@ -46,35 +46,20 @@ def corporate_action_factors(F: pd.DataFrame) -> dict:
     return out
 
 
-def confirm_on_futures(F: pd.DataFrame, candidates: dict) -> dict:
-    """Keep spot-detected corporate actions (demergers keep the lot) where the futures
-    contract's own close jumped by the same ratio."""
-    F = F.copy()
-    F["date"] = pd.to_datetime(F["date"])
-    F = F.sort_values(["symbol", "expiry", "date"])
-    F["px"] = F["close"] / F.groupby(["symbol", "expiry"])["close"].shift(1)
-    jump = F.dropna(subset=["px"]).groupby(["date", "symbol"])["px"].median()
-    out = {}
-    for (d, s), f in candidates.items():
-        j = jump.get((pd.Timestamp(d), s))
-        if j is not None and np.isfinite(j) and abs(np.log(j / f)) < 0.15:
-            out[(pd.Timestamp(d), s)] = float(f)
-    return out
-
-
 class Prices:
     """Active-contract daily open/close per symbol, with roll flags."""
 
-    def __init__(self, F: pd.DataFrame, roll_before: int = 3, extra_ca: dict | None = None,
-                 resets: set | None = None):
+    def __init__(self, F: pd.DataFrame, roll_before: int = 3, events=None):
         F = F.copy()
         F["date"] = pd.to_datetime(F["date"])
         F["expiry"] = pd.to_datetime(F["expiry"])
         for c in ("open", "close"):
             F[c] = F[c].where(F[c] > 0)
-        self.ca = corporate_action_factors(F)
-        for k, v in (extra_ca or {}).items():
-            self.ca.setdefault(k, v)
+        if events is None:                                          # corporate events (vaaydo/corporate.py)
+            from .corporate import default_events
+            events = default_events()
+        self.ca = {**events.ratio, **corporate_action_factors(F)}   # splits, bonuses, rights issues
+        self.dividend, self.settled = events.dividend, events.settled
         cal = pd.DatetimeIndex(sorted(F["date"].unique()))
         self.cal = cal
         pos = pd.Series(np.arange(len(cal)), index=cal)
@@ -87,10 +72,6 @@ class Prices:
         self.roll_before = roll_before
         self.cal_pos = {**{e: int(v) for e, v in exp_i.items()}, **{d: i for i, d in enumerate(cal)}}
         self.present = set(zip(F["date"], F["symbol"]))          # the symbol is in the day's file
-        if resets is None:                                          # demergers (vaaydo/corporate.py)
-            from .corporate import default_resets
-            resets = default_resets()
-        self.resets = set(resets)
         F = F.set_index(["date", "symbol", "expiry"])
         self.o = F["open"]
         self.c = F["close"]
@@ -111,6 +92,13 @@ class Prices:
             return float(v) if np.isfinite(v) else np.nan
         except KeyError:
             return np.nan
+
+
+def _stop_hit(side: int, best: float, close: float, k: float) -> bool:
+    """The trailing stop on a close, the best close including that one."""
+    if not np.isfinite(close):
+        return False
+    return close <= max(best, close) * k if side > 0 else close >= min(best, close) * k
 
 
 def simulate(scores: pd.DataFrame, P: Prices, enter=0.10, stay=0.20, cost=None, stops: pd.DataFrame | None = None,
@@ -187,26 +175,36 @@ def simulate(scores: pd.DataFrame, P: Prices, enter=0.10, stay=0.20, cost=None, 
                 # the next open, like every other exit. (Checking the close of nxt and exiting at
                 # its open would be look-ahead.)
                 stopped = False
-                f_d = P.ca.get((d, s))
-                if f_d and held.get("stop"):            # close of d is post-adjustment: rescale levels
-                    held = dict(held, best=held["best"] * f_d, stop=held["stop"] * f_d)
+                if held.get("stop") and held["since"] < d and ((d, s) in P.ca or (d, s) in P.dividend):   # after NSE's
+                    b_ = held["best"] * P.ca.get((d, s), 1.0) - P.dividend.get((d, s), 0.0)      # adjustment
+                    held = dict(held, best=b_, stop=b_ * held["k"])
                 f_n = P.ca.get((nxt, s), 1.0)
                 if f_n != 1.0 and np.isfinite(held.get("qty", np.nan)):
                     held = dict(held, qty=round(held["qty"] / f_n))   # split/bonus: more shares, same position
                 q = held.get("qty", np.nan)          # shares held: fixed through an exchange lot revision
-                c_prev_adj = c_prev * f_n if np.isfinite(c_prev) else c_prev
+                c_prev_adj = c_prev * f_n - P.dividend.get((nxt, s), 0.0)   # NSE carries a special dividend forward
                 if trail and held.get("stop") and np.isfinite(c_prev):
                     best = max(held["best"], c_prev) if held["side"] > 0 else min(held["best"], c_prev)
                     held = dict(held, best=best, stop=best * held["k"])
                 if held.get("stop") and np.isfinite(c_prev):
                     lvl = held["stop"]
                     stopped = (c_prev <= lvl) if held["side"] > 0 else (c_prev >= lvl)
-                if ((nxt, s) not in P.present and nxt < e) or (nxt, s) in P.resets:
-                    # (a demerger: NSE keeps the contract unadjusted, so the gap is not P&L; same treatment)
+                if (nxt, s) not in P.present and nxt < e:
                     # the contract stopped printing before expiry (merger, rename): closed at its last print
                     pnl[held["side"]].append(-half)
                     book_lot(held["side"], -half, 0.0, q * c_prev if np.isfinite(c_prev) else np.nan, sym=s)
                     trades += 1
+                    continue
+                if (nxt, s) in P.settled and w == held["side"] and not stopped:
+                    # NSE expired every contract this evening (demerger, merger): closed at the settlement price
+                    px = P.settled[(nxt, s)]
+                    ok = np.isfinite(c_prev)
+                    rs_ = held["side"] * (px / c_prev_adj - 1) if ok else 0.0
+                    pnl[held["side"]].append(rs_ - half)
+                    book_lot(held["side"], rs_ - half, held["side"] * q * (px - c_prev_adj) if ok else 0.0, q * c_prev_adj, sym=s)
+                    trades += 1
+                    if held.get("stop") and _stop_hit(held["side"], held["best"], c_now, held["k"]):
+                        banned[s] = held["side"]             # its close also hit the stop: not re-entered
                     continue
                 act_n = P.active.get((nxt, s))
                 if act_n is None and P.cal_pos.get(e, 10 ** 9) - P.cal_pos.get(nxt, 0) <= P.roll_before \
@@ -271,11 +269,19 @@ def simulate(scores: pd.DataFrame, P: Prices, enter=0.10, stay=0.20, cost=None, 
                     if np.isfinite(base):
                         k = 1 + stop_mult * (base - 1)
                         stop = o * k
-                pnl[w].append(w * (c_now / o - 1) - half)
                 lt = P.lot(nxt, s, e)
+                if (nxt, s) in P.settled:                  # filled in the morning, expired by NSE the same evening
+                    px = P.settled[(nxt, s)]
+                    pnl[w].append(w * (px / o - 1) - cost)
+                    book_lot(w, w * (px / o - 1) - cost, w * lt * (px - o), lt * o, sym=s)
+                    trades += 2
+                    if k and _stop_hit(w, o, c_now, k):
+                        banned[s] = w
+                    continue
+                pnl[w].append(w * (c_now / o - 1) - half)
                 book_lot(w, w * (c_now / o - 1) - half, w * lt * (c_now - o), lt * o, sym=s)
                 trades += 1
-                new_book[s] = dict(side=w, expiry=e, stop=stop, k=k, best=o, qty=lt)
+                new_book[s] = dict(side=w, expiry=e, stop=stop, k=k, best=o, qty=lt, since=nxt)
         book = new_book
         nl, ns = len(pnl[1]), len(pnl[-1])
         ret = (np.mean(pnl[1]) if nl else 0.0) + (np.mean(pnl[-1]) if ns else 0.0)

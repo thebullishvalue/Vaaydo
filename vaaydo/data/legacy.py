@@ -15,11 +15,11 @@ import numpy as np
 import pandas as pd
 import requests
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, UA
 
 URL = "https://nsearchives.nseindia.com/content/historical/DERIVATIVES/{d:%Y}/{mon}/fo{d:%d}{mon}{d:%Y}bhav.csv.zip"
 INST = {"FUTSTK": "STF", "OPTSTK": "STO", "FUTIDX": "IDF", "OPTIDX": "IDO"}
-HEADERS = {"User-Agent": "vaaydo/6 (end-of-day research)"}
+HEADERS = {"User-Agent": UA}
 
 
 def _dir():

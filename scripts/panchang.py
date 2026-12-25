@@ -53,8 +53,23 @@ def parse_dates(text: str) -> list[pd.Timestamp]:
     return sorted(found)
 
 
+def muhurat_dates(text: str) -> set:
+    """Holidays on which NSE holds the evening Muhurat session: the dates in the circular's Muhurat sentence, and
+    the row it lists as Diwali Laxmi Pujan."""
+    t = " ".join(text.split())
+    out = set()
+    for m in re.finditer(r"muhurat", t, re.I):
+        end = t.find(".", m.start())
+        out |= set(parse_dates(t[m.start(): end if 0 < end - m.start() < 200 else m.start() + 200])[:1])
+    for m in re.finditer(r"la[xk]s?h?mi\s+pu?ja", t, re.I):
+        out |= set(parse_dates(t[max(0, m.start() - 60): m.start()])[-1:])
+    return out
+
+
 def load_holidays(path: str, source: str) -> str:
-    dates = parse_dates(Path(path).read_text(errors="ignore"))
+    text = Path(path).read_text(errors="ignore")
+    dates = parse_dates(text)
+    muhurat = muhurat_dates(text)
     if not dates:
         return f"ACTION  holidays: no dates found in {path}"
     years = sorted({d.year for d in dates})
@@ -69,7 +84,7 @@ def load_holidays(path: str, source: str) -> str:
     hol["date"] = pd.to_datetime(hol["date"])
     prov = hol["source"].astype(str).str.startswith("PROVISIONAL") & (hol["date"].dt.year == yr)
     keep = hol[~prov & ~((hol["date"].dt.year == yr) & hol["date"].isin(wk))]
-    new = pd.DataFrame({"date": wk, "source": source})
+    new = pd.DataFrame({"date": wk, "source": [source + ("; Muhurat session that evening" if d in muhurat else "") for d in wk]})
     out = pd.concat([keep, new]).sort_values("date")
     out.assign(date=out["date"].dt.strftime("%Y-%m-%d")).to_csv(HOL, index=False)
     gone = sorted(set(hol.loc[prov, "date"]) - set(wk))
@@ -202,6 +217,7 @@ def main() -> int:
         run("tests", [PY, "-m", "pytest", "-q"]),
         run("invariants", [PY, "-W", "ignore", "scripts/audit/invariants.py"]),
         run("legs", [PY, "-W", "ignore", "scripts/audit/legs.py"]),
+        run("track record", [PY, "-W", "ignore", "scripts/audit/track.py"]),
     ])
     clean = run("check again", [PY, "-W", "ignore", "scripts/check_inputs.py"])
 

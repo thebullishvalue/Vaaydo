@@ -7,6 +7,8 @@ from functools import lru_cache
 import pandas as pd
 import requests
 
+from .config import UA
+
 INDEX_FILES = {
     "NIFTY 50": "ind_nifty50list.csv", "NIFTY Next 50": "ind_niftynext50list.csv", "NIFTY 100": "ind_nifty100list.csv",
     "NIFTY Bank": "ind_niftybanklist.csv", "NIFTY Financial Services": "ind_niftyfinancelist.csv",
@@ -24,7 +26,7 @@ def constituents(name: str) -> frozenset | None:
     if not f:
         return None
     try:
-        r = requests.get(f"https://www.niftyindices.com/IndexConstituent/{f}", headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        r = requests.get(f"https://www.niftyindices.com/IndexConstituent/{f}", headers={"User-Agent": UA}, timeout=20)
         r.raise_for_status()
         return frozenset(pd.read_csv(io.StringIO(r.text))["Symbol"].astype(str).str.strip())
     except Exception:

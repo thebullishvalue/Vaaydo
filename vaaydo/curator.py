@@ -22,7 +22,6 @@ import pandas as pd
 
 from . import banlist, bundle, ledger as LG, renames as RN, session, signal
 from .data import bhavcopy
-from .book import corporate_action_factors
 from .simulate import futures_cost
 
 STATE_ORDER = {"▲ NEW": 0, "▼ NEW": 1, "EXIT": 2, "LONG": 3, "SHORT": 4, "STOPPED": 5, "READY ▲": 6, "READY ▼": 7, "—": 8}
@@ -61,21 +60,25 @@ def _sessions_up_to(asof: date | None) -> list[date]:
     return sorted(got)
 
 
-def _resets(F: pd.DataFrame, ren: dict) -> set:
-    """Demergers (vaaydo/corporate.py): the shipped list, plus any in sessions newer than the bundle, detected
-    from their own bhavcopies. F is the renamed futures frame the run trades on."""
+def _events(ren: dict, A: pd.Timestamp, notes: list):
+    """Corporate events (vaaydo/corporate.py): the shipped list, plus any in sessions newer than the bundle, read
+    from their own bhavcopies against the bundle's last session."""
     from . import corporate as C
-    out = set(C.default_resets())
+    out = C.load(ren)
     try:
         end = pd.to_datetime(pd.read_parquet(bundle.FUT, columns=["date"])["date"]).max()
-        newer = [d for d in bhavcopy.available_days() if pd.Timestamp(d) > end]
+        newer = [d for d in bhavcopy.available_days() if end < pd.Timestamp(d) <= A]
         if newer:
-            prev = [d for d in bhavcopy.available_days() if pd.Timestamp(d) <= end][-1:]
-            ev = C.detect(prev + newer, bhavcopy.load_day)
-            ev["symbol"] = ev["symbol"].astype(str).replace(ren)
-            out |= C.reset_set(C.classify(ev, corporate_action_factors(F)))
-    except Exception:
-        pass
+            prev = end.date() if bhavcopy.fetch_day(end.date()) is not None else None    # a fresh server has only the new files
+            ev = C.detect(newer, bhavcopy.load_day, prev=prev)
+            out = out.merged(C.to_events(ev, ren))
+            if prev is None:
+                notes.append(f"Corporate events of {newer[0]:%d %b} not checked: NSE's file for {end:%d %b} could not be read.")
+            for x in C.unexplained(ev).itertuples():
+                notes.append(f"{x.symbol}: NSE changed its option strikes on {x.date:%d %b} in a way VAAYDO does not recognise. "
+                             "Check NSE's circular before acting on it.")
+    except Exception as e:
+        notes.append(f"Corporate events not checked ({type(e).__name__}: {e}).")
     return out
 
 
@@ -90,7 +93,7 @@ def _bundle_futures(last_needed: pd.Timestamp) -> pd.DataFrame:
     return F[F["date"] <= last_needed]
 
 
-def _bundle_pragyam(symbols, asof: pd.Timestamp) -> tuple[pd.DataFrame, str, bool]:
+def _bundle_pragyam(symbols, asof: pd.Timestamp, events=None, ren: dict | None = None) -> tuple[pd.DataFrame, str, bool]:
     """Pragyam levels to `asof`: the bundle's, and for sessions after it, computed from the shipped
     price history plus NSE's own bars for those sessions (Yahoo only if the shipped history is
     missing). `symbols`: the stocks that need a level (in F&O at `asof`).
@@ -105,14 +108,10 @@ def _bundle_pragyam(symbols, asof: pd.Timestamp) -> tuple[pd.DataFrame, str, boo
     how = "shipped price history + NSE bars"
     try:
         if bundle.HIST.exists():
-            h = pd.read_parquet(bundle.HIST)
-            h["date"] = pd.to_datetime(h["date"])
-            h = h[h["symbol"].isin(want)]
-            gap = len(pd.bdate_range(h["date"].max() + pd.Timedelta(days=1), asof)) + 2
-            h = history.fill_from_nse(h, want, asof, lookback=max(10, gap))
+            h = bundle.extended_history(want, asof, events, ren)
         else:
             h, how = history.load(want, until=asof), "Yahoo history + NSE bars"
-        newp = bundle.pragyam_rows(want, end + pd.Timedelta(days=1), until=asof, history_df=h)
+        newp = bundle.pragyam_rows(want, end + pd.Timedelta(days=1), until=asof, history_df=h, events=events)
         err = ""
     except Exception as e:                       # never lose the run: the last level carries (within 5 sessions)
         newp, err = pd.DataFrame(), f"{type(e).__name__}: {e}"
@@ -165,12 +164,13 @@ def run(asof: date | None = None, progress=None) -> Run:
     sc = sc[sc["date"] <= A]
     daily: dict = {}
     signal.replay(sc, daily=daily)
-    M = LG.Market(F, resets=_resets(F, ren))
+    ev = _events(ren, A, notes)
+    M = LG.Market(F, events=ev)
     cal = set(M.cal)
     dates = [d for d in sorted(daily) if d in cal]
     say(40, "pragyam levels")
     live = set(F.loc[F["date"] == A, "symbol"])          # in F&O today (current names): the only ones that need a level
-    P, levels_from, levels_warn = _bundle_pragyam(live, A)
+    P, levels_from, levels_warn = _bundle_pragyam(live, A, ev, ren)
     P = RN.apply(P, ren)
     if levels_warn:
         notes.append("Stop levels: " + levels_from + ".")
@@ -188,10 +188,15 @@ def run(asof: date | None = None, progress=None) -> Run:
         ratios[(s, 1)], ratios[(s, -1)] = g["stopL_r"].ffill(limit=5), g["stopS_r"].ffill(limit=5)
     say(50, "checking the F&O ban list")
     try:
-        ban = frozenset((d, ren.get(x, x)) for d, x in banlist.live(dates))
+        ban, unread = banlist.live(dates)
+        if unread:
+            notes.append(f"F&O ban list not available from NSE for {', '.join(f'{d:%d %b}' for d in unread)}: an entry or roll "
+                         "shown for that day may not have been allowed.")
+        ban = frozenset((d, ren.get(x, x)) for d, x in ban)
         nb_date, nb = banlist.next_session(A) if asof is None or pd.Timestamp(asof) >= A else (None, None)
     except Exception:
-        ban, nb_date, nb = banlist.banned(), None, None
+        ban, nb_date, nb = frozenset((d, ren.get(x, x)) for d, x in banlist.banned()), None, None
+        notes.append("F&O ban list: only the shipped sessions could be read.")
     say(55, "replaying the book")
     led = LG.replay(M, dates, daily, ratios, fno_ban=ban)
     if nb:
@@ -230,6 +235,12 @@ def run(asof: date | None = None, progress=None) -> Run:
             return np.nan
 
     rows = []
+    done = {id(p) for p, _, d in led.closed if d == A and p.legs and p.legs[-1].exit_date is not None}
+    for p, why, d in led.closed:
+        if id(p) in done:                        # closed at tonight's close by NSE or the calendar: nothing to order
+            again = led.decisions.get(p.symbol, ("",))[0] == "ENTER"
+            notes.append(f"{p.symbol} {'long' if p.side > 0 else 'short'} closed at ₹{p.legs[-1].exit_px:,.2f} tonight: {why}. "
+                         "No exit order is needed" + ("; its signal still holds, so it is a new entry in the new contract." if again else "."))
     exiting = {p.symbol for p, _, d in led.closed if d == A}
     for s in sorted(set(last.index) | set(led.held) | exiting):
         pct = g(last.loc[s], "pct") if s in last.index else np.nan
@@ -280,7 +291,7 @@ def run(asof: date | None = None, progress=None) -> Run:
     cost = futures_cost()
     trades = []
     for p, why, d in led.closed:
-        if d >= A or not p.legs or p.legs[-1].exit_date is None:
+        if not p.legs or p.legs[-1].exit_date is None:            # an exit decided tonight is still an order
             continue
         trades.append(dict(symbol=p.symbol, side="LONG" if p.side > 0 else "SHORT", signal=p.signal.date(),
                            entry=p.legs[0].entry_date.date(), entry_px=p.legs[0].entry_px,
@@ -328,7 +339,8 @@ def _positions(M, led, A, screen: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
     scr = screen.set_index("symbol")
     rows, legrows = [], []
     items = [(s, p, "ENTER" if led.decisions.get(s, ("",))[0] == "ENTER" else "HOLD", "") for s, p in led.held.items()]
-    items += [(p.symbol, p, "EXIT", why) for p, why, d in led.closed if d == A]
+    # exits decided tonight fill at the next open; a position already closed tonight is not an order
+    items += [(p.symbol, p, "EXIT", why) for p, why, d in led.closed if d == A and p.legs and p.legs[-1].exit_date is None]
     for s, p, action, why in items:
         first_contract = first_px = first_adj = leg_since = leg_px = None
         if action == "ENTER":

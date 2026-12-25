@@ -167,7 +167,7 @@ rupees; one lot of each is not equal rupees. The simulator now also books every 
 its lot and reports the one-lot book's return on gross exposure and its rupee P&L. NSE's F&O
 file before Jul 2024 has no lot size: lots for 2019 – Jul 2024 are estimated from traded value
 and contracts on each contract's busiest day (within 1%: INFY 302 vs 300, SBIN 1,504 vs 1,500),
-used only as weights (scripts/legacy_lots.py). Without them the first five years of the
+used only as weights (scripts/rebuild_legacy.py). Without them the first five years of the
 one-lot book were silently zero.
 
 **Found by reconciling rupees between the engines** (ledger legs vs simulator, ₹50.3 L of P&L,
@@ -298,3 +298,43 @@ catch the findings below: no demerger was ever held, and none of them compares t
 | L5 | Low | Repeated Yahoo bars on 18 Mar 2025 for several stocks (BSE, PAYTM, POLICYBZR, CAMS, CDSL and others). | NSE close for BSE 4,146.70; history repeats 17 Mar. |
 
 Correction to the fifth pass: "the shipped track record is unchanged" was true only because it was never recomputed.
+
+### Resolved in 7.7.0
+
+* **H1.** The track record is rebuilt from 2019 on NSE's archive (1,379 old-format files downloaded again,
+  scripts/rebuild_legacy.py) by the live engine, with the live event rule and no list of days to skip. The crash is
+  in. So are the dividends of H3, which the old record had left out, and the two nearly cancel:
+
+  | One lot of every name, 2019 - 24 Dec 2026 | Shipped before | Rebuilt |
+  |---|---|---|
+  | Sharpe, return a year, volatility | 0.85, 7.0%, 8.3% | 0.86, 7.1%, 8.2% |
+  | Worst drawdown, losing years | -14.2%, 1 of 8 | -14.3%, 1 of 8 |
+  | 2019, 2020, 2021, 2022 | +11.8%, +15.5%, +15.6%, +6.7% | +11.4%, +15.6%, +14.4%, +6.5% |
+  | 2023, 2024, 2025, 2026 | -1.6%, +0.6%, +6.1%, +0.9% | -0.1%, +1.6%, +5.8%, +0.3% |
+
+  The estimate above (0.82, 6.8% a year) corrected the crash but not the dividends. Equal rupees, the reference book,
+  is 0.75 (was 0.78) with two losing years. The two records correlate 0.992 day to day; what still differs in
+  2019 - 2024 besides events is rebuilt stop levels: 24 stocks Yahoo no longer serves take the day's median stop.
+  Studies that quote the older record (PREREGISTRATION_VYAPTI.md) compared books on the same inputs and stand.
+* **H1, kept so.** scripts/audit/track.py and the nightly refresh recompute every session since Jan 2025 and warn when
+  one differs by more than 1 bp: 0 of 489 today.
+* **H2, H2b - H2d, H3, L2.** One rule reads every event from NSE's own file (vaaydo/corporate.py). Settled: every
+  expiry settles at the stock's price that evening. Dividend or ratio: a strike with open interest vanished, and one
+  shift or one ratio maps the old strikes onto the new. Over Jul 2024 - Dec 2026 it finds 7 settlements, 65 special
+  dividends (the audit's scan had 52; those equal to a strike step were checked against NSE's
+  corporate-action list) and 32 ratios, every one mapping 100% of the strikes. 2019 - Jun 2024: 12 settlements, 88
+  dividends, 48 ratios. The simulator and the ledger book them identically, tested around every edge (exit due, stop
+  hit, entry that morning). On held positions since Jul 2024: 15 dividends, +₹1.81 lakh, and one settlement (IDFC).
+* Found while fixing: a position filled on the very morning of a split was rescaled although its fill was already
+  post-split (both engines). None in the live period.
+* A position NSE or the calendar has already closed is no longer ticketed as an exit order; the screen says so.
+* **M1, M2.** bundle.fill_gaps: a missing file is reported and tried again for 15 sessions; an unread ban list is never
+  stored as "no bans", and the live run says when it could not read one.
+* **M3.** The holiday loader marks a Muhurat holiday, and the calendar counts it as a session.
+* **M4, L1.** Health takes a date and grades only outcomes known by then; its hysteresis runs from the first window.
+* **M5, L5.** The price history was cleaned once against NSE's closes (scripts/repair_history.py: 57 stale bars, 5
+  misdated steps, 1 missing bar). The nightly refresh and the live run now extend it with NSE's bars through one
+  function and no longer download it from Yahoo, except for a stock new to F&O. scripts/audit/refresh.py rebuilds the
+  last session, and three sessions across BOSCHLTD's split, with no difference in price or level. (GAIL's levels in
+  that replay differ by up to 0.02 because the shipped history already carries its dividend.)
+* **L3, L4.** One honest user agent everywhere, and the wording above corrected.

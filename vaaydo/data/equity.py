@@ -11,10 +11,10 @@ from datetime import date, timedelta
 import pandas as pd
 import requests
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, UA
 
 URL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv"
-HEADERS = {"User-Agent": "vaaydo/6 (end-of-day research)"}
+HEADERS = {"User-Agent": UA}
 
 
 def _dir():
