@@ -18,13 +18,13 @@ import streamlit as st
 warnings.filterwarnings("ignore")
 
 import ui.components as ui
-from ui.theme import inject_css, progress_bar, chart_layout, style_axes, chart_color
+from ui.theme import inject_css, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
 from vaaydo import curator, index_desk, signal
 from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.7.0"
+VERSION = "7.8.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -50,7 +50,7 @@ _THEME_CHOICE = "theme_choice"
 
 def theme_choice() -> str:
     choice = st.session_state.get(_THEME_CHOICE)
-    return choice if choice in APPEARANCES else APPEARANCES[0]
+    return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
 st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
@@ -1113,12 +1113,13 @@ if meta.get("mode") == "Single Date":
             ui.render_empty_state("No closed trades yet", "Trades appear here once a position exits.", eyebrow="Closed trades")
         ui.render_section_header("Exports", "The screen, the positions, every contract leg and every closed trade, as of this run.",
                                  icon="download")
-        c1, c2, c3, c4 = st.columns(4)
-        c1.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
-        c2.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
-        c3.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv", width="stretch", on_click="ignore")
-        c4.download_button("Closed trades (CSV)", closed_trades_csv(tr) if len(tr) else b"", f"vaaydo_closed_trades_{r.asof:%Y%m%d}.csv",
-                           width="stretch", disabled=not len(tr), on_click="ignore")
+        with ui.panel("sd-exports", context=f"Exports · as of {r.asof:%d %b %Y} · CSV"):
+            foot = ui.panel_foot("sd-exports", "Every row and column, not only what is on screen.")
+        foot.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv", on_click="ignore")
+        foot.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv", on_click="ignore")
+        foot.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv", on_click="ignore")
+        foot.download_button("Closed trades (CSV)", closed_trades_csv(tr) if len(tr) else b"", f"vaaydo_closed_trades_{r.asof:%Y%m%d}.csv",
+                             disabled=not len(tr), on_click="ignore")
         ui.render_section_header("Definitions", icon="info")
         ui.render_kv_table({
             "Score rank": "the 10-session average of the day's option-positioning rank (put/call volume and OI, put skew, "
