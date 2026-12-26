@@ -215,6 +215,15 @@ def render_note(text: str) -> None:
 # of markdown can wrap. The container carries `key="panel-<id>"`, and
 # theme.css styles `[class*="st-key-panel-"]`.
 
+def _phrases(text) -> str:
+    """Escaped, with each part of "A · B · C" kept whole, so a line that wraps breaks at a dot."""
+    parts = html_mod.escape(str(text)).split(" · ")
+    if len(parts) == 1:
+        return parts[0]
+    return " ".join(f'<span class="phrase">{p}{chr(0xa0) + "·" if i < len(parts) - 1 else ""}</span>'
+                    for i, p in enumerate(parts))
+
+
 def render_panel_header(
     title: str = "",
     *,
@@ -236,7 +245,7 @@ def render_panel_header(
     if title:
         left += f'<span class="ph-title">{html_mod.escape(title)}</span>'
     if context:
-        left += f'<span class="ph-context">{html_mod.escape(context)}</span>'
+        left += f'<span class="ph-context">{_phrases(context)}</span>'
     right = ""
     if meta:
         right += f'<span>{html_mod.escape(meta)}</span>'
@@ -531,7 +540,7 @@ def render_nav_brand(title: str = "VAAYDO",
         f'<div class="nav-brand">'
         f'<div class="mark">{html_mod.escape(head)}'
         f'<span class="accent-ink">{html_mod.escape(tail)}</span></div>'
-        f'<div class="tagline">{html_mod.escape(tagline)}</div>'
+        f'<div class="tagline">{" ".join(f"<span>{html_mod.escape(t)}</span>" for t in tagline.replace(" · ", " ·|").split("|"))}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -540,6 +549,7 @@ def render_nav_brand(title: str = "VAAYDO",
 def render_top_bar(
     *,
     target: str = "",
+    eyebrow: str = "Instrument",
     price: float | None = None,
     change_pct: float | None = None,
     status_label: str = "",
@@ -564,7 +574,7 @@ def render_top_bar(
         instrument_html = (
             f'<div class="cb-instrument">'
             f'<span class="eyebrow">Universe</span>'
-            f'<span class="sym">{html_mod.escape(target)}</span>'
+            f'<span class="sym">{_phrases(target)}</span>'
             f'</div>'
         )
     quote_html = ""
@@ -584,20 +594,23 @@ def render_top_bar(
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
         f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
-        f'<span class="v">{html_mod.escape(str(v))}</span></div>'
+        f'<span class="v">{_phrases(v)}</span></div>'
         for k, v in items if v
     )
     chip_html = render_chip(status_label, status_tone, as_html=True) if status_label else ""
+    status_html = f'<div class="cb-status">{chip_html}</div>' if chip_html else ""
+    facts_html = f'<div class="cb-facts">{meta_html}</div>' if meta_html else ""
     open_cls = " open" if open_strip else ""
     st.markdown(
-        f'<div class="command-bar{open_cls}">'
-        f'<div class="cb-left">'
+        f'<div class="command-bar{open_cls}"><div class="cb-in">'
+        f'<div class="cb-head">'
         f'<div class="cb-brand"><span class="mark">VAA<span class="accent-ink">YDO</span></span>'
         f'<span class="sub">वायदो</span></div>'
         f'{instrument_html}{quote_html}'
+        f'{status_html}'
         f'</div>'
-        f'<div class="cb-right">{meta_html}{chip_html}</div>'
-        f'</div>',
+        f'{facts_html}'
+        f'</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -712,52 +725,52 @@ def render_interpretation_card(title: str, body: str, color: str = "neutral") ->
 # Header rule and hover use the primary ACCENT — not amber. Amber is caution in
 # this system and nothing else.
 _TABLE_TOKENS_DARK = {
-    "ink_primary":   "#E6EAF1",   # --ink
-    "ink_secondary": "#AEB8C7",   # --ink-secondary
-    "ink_tertiary":  "#8B95A6",   # --ink-tertiary
-    "ink_quaternary": "#7A8496",  # --ink-quaternary
+    "ink_primary":   "#E1E7F0",   # --ink
+    "ink_secondary": "#C6CEDB",   # --ink-secondary
+    "ink_tertiary":  "#B0B9C6",   # --ink-tertiary
+    "ink_quaternary": "#B0B9C6",  # --ink-quaternary
     "border":        "rgba(255, 255, 255, 0.07)",   # --line
     "border_subtle": "rgba(255, 255, 255, 0.035)",  # --line-faint
-    "accent":        "#4C7DF0",   # --accent
-    "emerald":       "#2CA36B",   # --long
-    "rose":          "#DD5A5A",   # --short
-    "amber":         "#D79A3C",   # --caution
-    "cyan":          "#4E9FC4",   # --system
-    "violet":        "#9B8FD4",   # --violet
-    "slate":         "#7E8797",   # --neutral
-    "long_fill":     "rgba(44, 163, 107, 0.10)",   # --long-fill
-    "accent_border": "rgba(76, 125, 240, 0.34)",
-    "accent_hover":  "rgba(76, 125, 240, 0.10)",
+    "accent":        "#9DBDF9",   # --accent
+    "emerald":       "#5CDDBB",   # --long
+    "rose":          "#F4A39C",   # --short
+    "amber":         "#F0C766",   # --caution
+    "cyan":          "#9DBDF9",   # --system
+    "violet":        "#BDB2EE",   # --violet
+    "slate":         "#B0B9C6",   # --neutral
+    "long_fill":     "rgba(92, 221, 187, 0.10)",   # --long-fill
+    "accent_border": "rgba(157, 189, 249, 0.34)",
+    "accent_hover":  "rgba(157, 189, 249, 0.10)",
     "row_odd":       "rgba(255, 255, 255, 0.015)",
     "row_even":      "transparent",
-    "surface_a":     "#0F1217",   # --surface-1
-    "surface_b":     "#0F1217",
-    "header_a":      "#151920",   # --surface-2
-    "header_b":      "#151920",
+    "surface_a":     "#1C2025",   # --surface-1
+    "surface_b":     "#1C2025",
+    "header_a":      "#262B32",   # --surface-2
+    "header_b":      "#262B32",
 }
 _TABLE_TOKENS_LIGHT = {
     "ink_primary":   "#141920",
-    "ink_secondary": "#3D4756",
-    "ink_tertiary":  "#5E6979",
-    "ink_quaternary": "#646D7B",
+    "ink_secondary": "#2C3643",
+    "ink_tertiary":  "#444E5B",
+    "ink_quaternary": "#444E5B",
     "border":        "rgba(15, 23, 42, 0.10)",
     "border_subtle": "rgba(15, 23, 42, 0.05)",
-    "accent":        "#2B5FD9",
-    "emerald":       "#0F7A54",
-    "rose":          "#C0392F",
-    "amber":         "#96660F",
-    "cyan":          "#15708C",
-    "violet":        "#6A4BC0",
-    "slate":         "#5A6472",
-    "long_fill":     "rgba(15, 122, 84, 0.08)",
-    "accent_border": "rgba(43, 95, 217, 0.32)",
-    "accent_hover":  "rgba(43, 95, 217, 0.07)",
+    "accent":        "#114C8C",
+    "emerald":       "#07594A",
+    "rose":          "#8A1F3B",
+    "amber":         "#664A00",
+    "cyan":          "#114C8C",
+    "violet":        "#4F35A0",
+    "slate":         "#444E5B",
+    "long_fill":     "rgba(7, 89, 74, 0.08)",
+    "accent_border": "rgba(17, 76, 140, 0.32)",
+    "accent_hover":  "rgba(17, 76, 140, 0.07)",
     "row_odd":       "rgba(15, 23, 42, 0.022)",
     "row_even":      "transparent",
-    "surface_a":     "#FFFFFF",
+    "surface_a":     "#FFFFFF",   # --surface-1
     "surface_b":     "#FFFFFF",
-    "header_a":      "#EEF1F5",
-    "header_b":      "#EEF1F5",
+    "header_a":      "#F3F5F8",   # --surface-2
+    "header_b":      "#F3F5F8",
 }
 
 
@@ -797,8 +810,8 @@ _TABLE_FONTS = ("https://fonts.googleapis.com/css2?"
 #:   2xl 24px  hero secondary
 #:   3xl 32px  hero signal
 FS = {
-    "3xs": "0.5625rem", "2xs": "0.625rem", "xs": "0.6875rem", "sm": "0.75rem",
-    "md": "0.8125rem", "lg": "0.9375rem", "xl": "1.1875rem",
+    "3xs": "0.75rem", "2xs": "0.75rem", "xs": "0.875rem", "sm": "0.875rem",
+    "md": "1rem", "lg": "1.125rem", "xl": "1.25rem",
     "2xl": "1.5rem", "3xl": "2rem",
 }
 
@@ -815,17 +828,13 @@ MONO_STACK = "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace"
 #: Row and header geometry, shared by ``render_data_table`` and the bespoke
 #: tables so a Sanket screener table and a Tattva DataFrame are the same object.
 #:
-#: MEASURED, not estimated (Pragyam found this first): a body row is 0.6875rem at
-#: One row is exactly TABLE_ROW_H: line-height 1.5 (16.5px) + a 1px rule + the cell
-#: padding DERIVED from it (TABLE_PAD_V above and below). A fixed 0.4rem made
-#: 30.3px rows against a 31px budget, and the slack piled up as a blank strip under
-#: every long table (17px on the screener). 30px is the family's row (Pragyam's).
-#: The header is ~29px plus the scroller's 2px.
-TABLE_ROW_H = 30
-TABLE_PAD_V = (TABLE_ROW_H - 17.5) / 2
-TABLE_HEADER_H = 31
-#: The empty-state row (`.empty`: 2rem padding above and below one line), measured 81px.
-TABLE_EMPTY_H = 82
+#: A body row is a 20px line, a 1px rule and 6px of padding above and below, and
+#: the CSS is written from these same numbers, so the height is true by construction.
+TABLE_ROW_H = 33
+TABLE_PAD_V = (TABLE_ROW_H - 21) / 2
+TABLE_HEADER_H = 33
+#: The empty-state row (`.empty`: 2rem padding above and below one line), two 32px pads and a 20px line.
+TABLE_EMPTY_H = 85
 
 
 def table_shell_css(*, max_height: int = 520) -> str:
@@ -834,7 +843,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
     Sanket's screener tables carry per-cell glyphs (▲ BUY / ◆ SELL), conviction
     readouts and hold counters that ``render_data_table`` cannot express, so
     they build their own rows. They must not build their own LOOK: this returns
-    the same tokens, the same JetBrains Mono, the same 27px rows, the same
+    the same tokens, the same JetBrains Mono, the same 33px rows, the same
     hairline sticky header and the same accent hover, so the only difference
     between the two is the content of a cell.
 
@@ -852,7 +861,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
        own rule, so the sticky header sits flush under it. The 2px that once
        kept the two apart showed the panel's surface as a white strip between
        two grey header rows (Vyāpti's Daily Breadth, on a phone). */
-    .tt-scroll {{ padding-top:0; max-height:{max_height}px; overflow:auto;
+    .tt-scroll {{ padding-top:0; max-height:min({max_height}px, 100vh); overflow:auto;
                   scrollbar-width:thin; scrollbar-color:{t['ink_tertiary']} transparent; }}
     .tt-scroll::-webkit-scrollbar {{ width:9px; height:9px; }}
     .tt-scroll::-webkit-scrollbar-track {{ background:transparent; }}
@@ -862,7 +871,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
     table {{ width:100%; border-collapse:collapse; }}
     thead th {{ position:sticky; top:0; z-index:2; background:{t['header_a']};
         color:{t['ink_tertiary']}; font-size:{FS['2xs']}; font-weight:600;
-        text-transform:uppercase; letter-spacing:0.12em; padding:0.5rem 0.75rem;
+        text-transform:uppercase; letter-spacing:0.06em; padding:0.5rem 0.75rem; line-height:16px;
         border-bottom:1px solid {t['border']}; text-align:left; white-space:nowrap; }}
     thead th.numeric, thead th.num {{ text-align:right; }}
     tbody tr {{ border-bottom:1px solid {t['border_subtle']};
@@ -870,7 +879,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
     tbody tr:last-child {{ border-bottom:none; }}
     tbody tr:hover {{ background:{t['accent_hover']}; }}
     tbody td {{ padding:{TABLE_PAD_V}px 0.75rem; color:{t['ink_primary']}; font-size:{FS['xs']};
-                line-height:1.5; vertical-align:middle; white-space:nowrap; }}
+                line-height:20px; vertical-align:middle; white-space:nowrap; }}
     tbody td.numeric, tbody td.num {{ text-align:right; }}
     tbody td.symbol, tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
@@ -878,21 +887,24 @@ def table_shell_css(*, max_height: int = 520) -> str:
     tbody td.best {{ box-shadow:inset 2px 0 0 {t['emerald']}; background:{t['long_fill']}; }}
     .sect {{ background:{t['header_a']}; color:{t['ink_secondary']};
              font-size:{FS['2xs']}; font-weight:600; text-transform:uppercase;
-             letter-spacing:0.12em; padding:0.5rem 0.75rem;
+             letter-spacing:0.06em; padding:0.5rem 0.75rem; line-height:16px;
              border-top:1px solid {t['border']}; border-bottom:1px solid {t['border']}; }}
     .empty {{ text-align:center; color:{t['ink_quaternary']}; font-size:{FS['xs']};
-              letter-spacing:0.06em; padding:2rem 1rem; }}
+              line-height:20px; padding:2rem 1rem; }}
     """
 
 
 def table_iframe_height(n_rows: int, *, extra_rows: int = 0, max_height: int = 520) -> int:
     """Pixel height for a bespoke table iframe — one geometry, one formula."""
     if n_rows <= 0 and not extra_rows:
-        # An empty table shows its `.empty` row, 81px, not a 31px data row: sized
+        # An empty table shows its `.empty` row, 85px, not a 33px data row: sized
         # as one row it was 47px short and an empty table drew a scrollbar.
         return int(min(TABLE_HEADER_H + TABLE_EMPTY_H + 4, max_height))
     content = TABLE_HEADER_H + (n_rows + extra_rows) * TABLE_ROW_H + 4
-    return int(min(content, max_height))
+    if content <= max_height:
+        return int(content)
+    # A longer table stops half-way down a row, so it is plain there are more.
+    return int(TABLE_HEADER_H + (max(1, round((max_height - TABLE_HEADER_H) / TABLE_ROW_H)) - 0.5) * TABLE_ROW_H)
 
 
 def _fmt_cell(value, precision: int) -> str:
