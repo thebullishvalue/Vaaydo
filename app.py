@@ -25,7 +25,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.9.0"
+VERSION = "7.9.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -80,7 +80,9 @@ def render_appearance_control() -> None:
             st.session_state[_THEME_CHOICE] = mode
             st.rerun()
 TRACK = "data/track_record.parquet"
-TRACK_BOOKS = (("one_lot", "One lot of every name (what VAAYDO trades)"), ("equal_rupees", "Equal rupees in every name (research)"))
+TRACK_BOOKS = (("one_lot", "One lot of every name (traded)"), ("equal_rupees", "Equal rupees in every name (research)"))
+TRACK_SHORT = {"one_lot": "One lot each", "equal_rupees": "Equal rupees"}      # a table's first column: under half a phone
+TRACK_HUE = {"one_lot": "cyan", "equal_rupees": "slate"}      # blue beside violet could not be told apart; the reference is grey
 
 
 # ── formatting ──────────────────────────────────────────────────────────────
@@ -101,7 +103,7 @@ def pct(x, sign=True, d=1) -> str:
         if x is None or not np.isfinite(x):
             return "—"
         x = round(float(x), d + 2) + 0.0          # no "-0.0%"
-        return f"{x:+.{d}%}" if sign else f"{x:.{d}%}"
+        return f"{x:+.{d}%}" if sign and x else f"{x:.{d}%}"          # nor "+0.0%"
     except (TypeError, ValueError):
         return "—"
 
@@ -116,7 +118,8 @@ def px(x) -> str:
 def volpts(x) -> str:
     """An implied-volatility DIFFERENCE (skew, call-put spread) in vol points: 0.021 -> +2.1 pts."""
     try:
-        return f"{round(x * 100, 1) + 0.0:+.1f} pts" if np.isfinite(x) else "—"
+        v = round(x * 100, 1) + 0.0
+        return (f"{v:+.1f} pts" if v else "0.0 pts") if np.isfinite(x) else "—"
     except TypeError:
         return "—"
 
@@ -132,7 +135,8 @@ def rank(x) -> str:
 def rank_pts(x, sign=True) -> str:
     """A change or gap in percentile POINTS (not a percent change)."""
     try:
-        return (f"{round(x * 100, 1) + 0.0:+.1f} pts" if sign else f"{abs(x) * 100:.1f} pts") if np.isfinite(x) else "—"
+        v = round(x * 100, 1) + 0.0
+        return (f"{v:+.1f} pts" if sign and v else f"{abs(v):.1f} pts") if np.isfinite(x) else "—"
     except TypeError:
         return "—"
 
@@ -487,8 +491,8 @@ def landing():
 def footer():
     """The family's footer: product, author, version, the time it was drawn (IST)."""
     ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
-    st.markdown(f'<div class="app-footer"><div class="content">© {ist.year} <strong>VAAYDO</strong> &nbsp;·&nbsp; '
-                f'@thebullishvalue &nbsp;·&nbsp; v{VERSION} &nbsp;·&nbsp; {ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
+    st.markdown(f'<div class="app-footer"><div class="content">© {ist.year} <strong>VAAYDO</strong>&nbsp;&nbsp;·&nbsp; '
+                f'@thebullishvalue&nbsp;&nbsp;·&nbsp; v{VERSION}&nbsp;&nbsp;·&nbsp; {ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
                 unsafe_allow_html=True)
 
 
@@ -657,12 +661,15 @@ def roll_orders(df: pd.DataFrame):
 def closed_trades_table(tr: pd.DataFrame, key: str) -> None:
     """Every closed trade, newest exit first: fill, exit and contracts, sessions, legs, return and rupees."""
     t = tr.sort_values("exit", ascending=False)
+    # An old name has a column of its own: in the symbol's cell it made that column wider than a phone.
+    was = [traded_as(a, b).replace(a, "", 1).strip(" ()").replace("traded as ", "") or "—" for a, b in zip(t["symbol"], t["entry"])]
+    old = {"Traded as": was} if any(w != "—" for w in was) else {}
     ui.render_table_panel(pd.DataFrame({
-        "Symbol": [traded_as(a, b) for a, b in zip(t["symbol"], t["entry"])], "Side": [side_text(v) for v in t["side"]],
+        "Symbol": t["symbol"].tolist(), "Side": [side_text(v) for v in t["side"]],
         "Entry": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["entry_px"], t["entry"], t["entry_contract"])],
         "Exit": [f"{px(a)} · {fmt_date(b)} · {fut(c)}" for a, b, c in zip(t["exit_px"], t["exit"], t["exit_contract"])],
-        "Sessions": t["sessions"], "Legs": t["legs"], "Return": t["ret"].map(pct),
-        "Rupees, one lot": [inr(v, True) for v in t["pnl_rs"]], "Exit reason": t["why"]}),
+        "Sessions": t["sessions"].tolist(), "Legs": t["legs"].tolist(), "Return": t["ret"].map(pct).tolist(),
+        "Rupees, one lot": [inr(v, True) for v in t["pnl_rs"]], "Exit reason": t["why"].tolist(), **old}),
         key, units="fill to exit across rolls · after charges", show_index=False, label_col="Symbol",
         max_height=600, sign_color_cols={"Return", "Rupees, one lot"}, direction_cols={"Side"})
 
@@ -686,7 +693,7 @@ def trade_kpis(tr: pd.DataFrame, key: str, span: str = ""):
     ui.render_kpi_strip([
         dict(label="Closed trades", value=f"{len(tr):,}", subtext=span or f"{int((tr['side'] == 'LONG').sum())} long · "
                                                                            f"{int((tr['side'] == 'SHORT').sum())} short"),
-        dict(label="Rupee P&L, one lot each", value=inr(rs.sum(), True), subtext=f"after charges · {inr(rs.mean(), True)} a trade",
+        dict(label="Rupee P&L, one lot each", value=inr(rs.sum(), True), subtext=f"after charges · {inr(rs.mean(), True).replace(chr(8377), chr(8288) + chr(8377))} a trade",
              color_class="success" if rs.sum() >= 0 else "danger"),
         dict(label="Won", value=pct((tr["ret"] > 0).mean(), False, 0),
              subtext=f"average win {pct(win.mean(), True, 1)} · average loss {pct(loss.mean(), True, 1)}"),
@@ -1072,8 +1079,9 @@ if meta.get("mode") == "Single Date":
                                      customdata=[f"{sg(a)}  (90%: {sg(b)} to {sg(c)})" for a, b, c in zip(m, lo, hi)],
                                      hovertemplate="Score IC, 6 months: %{customdata}<extra></extra>"))
             # the research level as the desk draws a reference (dotted, quiet); zero is the axis's own zero line
-            fig.add_hline(y=HS["ref_ic"], line_dash="dot", line_width=1, line_color=chart_color("slate"),
-                          annotation_text="research level", annotation_position="top left")
+            # (named in the legend: on the plot the name ran through the line)
+            fig.add_trace(go.Scatter(x=[m.index[0], m.index[-1]], y=[HS["ref_ic"]] * 2, mode="lines", name="Research level",
+                                     line=dict(dash="dot", width=1, color=chart_color("slate")), hoverinfo="skip"))
             fig.update_layout(**chart_layout(height=280))
             style_axes(fig)
             fig.update_xaxes(hoverformat="%d %b %Y")
@@ -1094,9 +1102,8 @@ if meta.get("mode") == "Single Date":
                                  "was not designed on.", icon="trending-up")
         fig = go.Figure()
         for col, nm in TRACK_BOOKS:
-            fig.add_trace(go.Scatter(x=T.index, y=(1 + T[col]).cumprod(), mode="lines", name=nm))
-        fig.add_vrect(x0="2023-01-01", x1="2024-06-30", fillcolor=chart_color("amber"), opacity=0.08, line_width=0,
-                      annotation_text="validation period", annotation_position="top left")
+            fig.add_trace(go.Scatter(x=T.index, y=(1 + T[col]).cumprod(), mode="lines", name=nm, line_color=chart_color(TRACK_HUE[col])))
+        fig.add_vrect(x0="2023-01-01", x1="2024-06-30", fillcolor=chart_color("amber"), opacity=0.08, line_width=0)     # the text above says what is shaded
         fig.update_layout(**chart_layout(height=340))
         style_axes(fig)
         ui.render_chart_panel(fig, "track", context=f"2019 – {r.asof:%d %b %Y} · growth of ₹1 of gross exposure")
@@ -1105,7 +1112,7 @@ if meta.get("mode") == "Single Date":
             x = T[col]
             eq = (1 + x).cumprod()
             yrs = (1 + x).groupby(x.index.year).prod() - 1
-            summ.append({"Book": nm, "Sharpe": round(sr(x), 2), "Return / yr": pct(x.mean() * 252), "Volatility": pct(x.std() * np.sqrt(252), False),
+            summ.append({"Book": TRACK_SHORT[col], "Sharpe": round(sr(x), 2), "Return / yr": pct(x.mean() * 252), "Volatility": pct(x.std() * np.sqrt(252), False),
                          "Worst drawdown": pct((eq / eq.cummax() - 1).min()), "Losing years": f"{int((yrs < 0).sum())} of {len(yrs)}"})
         ui.render_table_panel(pd.DataFrame(summ), "track-summary", context=f"2019 – {r.asof:%d %b %Y} · net of costs",
                               show_index=False, label_col="Book")
@@ -1207,7 +1214,7 @@ else:
         x = T[(T.index >= s0) & (T.index <= s1)]
         fig = go.Figure()
         for col, nm in TRACK_BOOKS:
-            fig.add_trace(go.Scatter(x=x.index, y=(1 + x[col]).cumprod(), mode="lines", name=nm))
+            fig.add_trace(go.Scatter(x=x.index, y=(1 + x[col]).cumprod(), mode="lines", name=nm, line_color=chart_color(TRACK_HUE[col])))
         fig.update_layout(**chart_layout(height=340))
         style_axes(fig)
         ui.render_chart_panel(fig, "hr-track", units="growth of ₹1")
@@ -1216,7 +1223,7 @@ else:
             y = x[col]
             if len(y) > 20:
                 eq = (1 + y).cumprod()
-                summ.append({"Book": nm, "Sharpe": round(y.mean() / y.std() * np.sqrt(252), 2), "Return / yr": pct(y.mean() * 252),
+                summ.append({"Book": TRACK_SHORT[col], "Sharpe": round(y.mean() / y.std() * np.sqrt(252), 2), "Return / yr": pct(y.mean() * 252),
                              "Return over the range": pct(eq.iloc[-1] - 1), "Worst drawdown": pct((eq / eq.cummax() - 1).min())})
         if summ:
             ui.render_table_panel(pd.DataFrame(summ), "hr-track-summary", units="net of costs", show_index=False,

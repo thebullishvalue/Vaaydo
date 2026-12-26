@@ -11,6 +11,24 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.9.1] — 2026-12-27 — *A second look*
+### Changed
+- Reference lines are named in the legend or the heading. On the plot the line ran through the name.
+- The two books of the track record are blue and grey. Blue and violet could not be told apart.
+- In closed trades, the name a stock traded under has its own column. In the symbol's cell it was wider than a phone.
+- "+0.0%" reads "0.0%".
+- **The family skill** has what this pass taught.
+
+### Fixed
+- **On a phone the rail closes when you press Run.** It stayed open over the page, so the result was hidden behind it.
+- **A figure is never cut in two.** On a 1280px laptop a long rupee amount dropped its last digit to a second line, and on
+  a phone its sign stood alone above it. The row now takes the size at which its longest figure fits.
+- A line never starts with a dot, and a plus or minus stays with its rupees.
+- Greek letters keep their case in headings: σ had become Σ, which means a sum.
+- A table one or two rows longer than its panel is shown whole, and an empty cell reads "—".
+
+---
+
 ## [7.9.0] — 2026-12-27 — *Clear Sight*
 ### Changed
 - **Easier to read, in both appearances.** Text stands at 7:1 or more against what it sits on (it was 4.5:1).

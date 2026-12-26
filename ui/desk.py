@@ -511,11 +511,10 @@ def _vol_tab(dk, P, start):
         vx = dk.vix[dk.vix.index >= start]
         fig = go.Figure(go.Scatter(x=vx.index, y=vx.values, line_color=chart_color("rose")))
         for q, c in ((0.2, "emerald"), (0.8, "amber")):
-            fig.add_hline(y=float(dk.vix.tail(250).quantile(q)), line_dash="dot", line_color=chart_color(c),
-                          annotation_text=f"{int(q * 100)}th pct, 1y")
+            fig.add_hline(y=float(dk.vix.tail(250).quantile(q)), line_dash="dot", line_color=chart_color(c))
         fig.update_layout(**chart_layout(height=260, show_legend=False))
         style_axes(fig)
-        ui.render_chart_panel(fig, "vix", "India VIX", units="index")
+        ui.render_chart_panel(fig, "vix", "India VIX", units="index · dotted: 1-year 20th and 80th percentiles")
 
 
 @st.fragment

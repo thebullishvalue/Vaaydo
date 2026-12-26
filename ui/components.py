@@ -137,7 +137,7 @@ def render_section_header(
     # could not be placed and fell back to flowing under the title with its own
     # margin. That is the gap that made the subtitle read as a detached
     # paragraph ~15px below its own title.
-    desc_html = f'<div class="desc">{html_mod.escape(description)}</div>' if description else ""
+    desc_html = f'<div class="desc">{_glue(html_mod.escape(description))}</div>' if description else ""
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
@@ -155,7 +155,7 @@ def render_sub_header(title: str) -> None:
     parts, which call sites otherwise hand-roll as inline-styled divs at three
     different sizes.
     """
-    st.markdown(f'<div class="sub-head">{html_mod.escape(title)}</div>',
+    st.markdown(f'<div class="sub-head">{_glue(html_mod.escape(title))}</div>',
                 unsafe_allow_html=True)
 
 
@@ -174,7 +174,7 @@ def render_control_hint(text: str) -> None:
     not faster. The rule is "uppercase terse labels", not "uppercase small
     text".
     """
-    st.markdown(f'<div class="control-hint">{html_mod.escape(text)}</div>',
+    st.markdown(f'<div class="control-hint">{_glue(html_mod.escape(text))}</div>',
                 unsafe_allow_html=True)
 
 
@@ -215,9 +215,21 @@ def render_note(text: str) -> None:
 # of markdown can wrap. The container carries `key="panel-<id>"`, and
 # theme.css styles `[class*="st-key-panel-"]`.
 
+def _glue(html: str) -> str:
+    """Running text that breaks after a dot, never before it, and keeps a sign with its rupees."""
+    return _re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
+
+
+def _own_case(html: str) -> str:
+    """Escaped heading text whose Greek letters keep their case: headings are set in capitals, and σ became Σ, a sum."""
+    # The mono face draws a combining hat beside its letter, so the hat is laid over it.
+    html = _re.sub(r"([α-ω])\u0302", r'\1<span style="position:absolute;left:0">ˆ</span>', html)
+    return _re.sub(r"[α-ω](<span [^>]*>ˆ</span>)?", r'<span style="text-transform:none;position:relative">\g<0></span>', html)
+
+
 def _phrases(text) -> str:
     """Escaped, with each part of "A · B · C" kept whole, so a line that wraps breaks at a dot."""
-    parts = html_mod.escape(str(text)).split(" · ")
+    parts = _own_case(html_mod.escape(str(text))).split(" · ")
     if len(parts) == 1:
         return parts[0]
     return " ".join(f'<span class="phrase">{p}{chr(0xa0) + "·" if i < len(parts) - 1 else ""}</span>'
@@ -296,7 +308,7 @@ def panel_foot(key: str, note: str = ""):
     foot = st.container(key=f"footband-{key}", horizontal=True, gap="small", vertical_alignment="center",
                         horizontal_alignment="right")
     if note:
-        foot.markdown(f'<div class="foot-note">{note}</div>', unsafe_allow_html=True)
+        foot.markdown(f'<div class="foot-note">{_glue(note)}</div>', unsafe_allow_html=True)
     return foot
 
 
@@ -445,6 +457,13 @@ def render_chip(label: str, tone: str = "neutral", *, as_html: bool = False) -> 
     return None
 
 
+def _figure(value) -> str:
+    """A card's value, with its longest word's length: theme.css sets the row smaller when that would not fit."""
+    text = str(value)
+    longest = min(20, max((len(word) for word in text.split(" ")), default=0))
+    return f'<h2 data-n="{longest}"><span>{html_mod.escape(text)}</span></h2>'
+
+
 def render_metric_card(
     label: str,
     value: str,
@@ -468,12 +487,12 @@ def render_metric_card(
             f'<span class="metric-tooltip-text">{html_mod.escape(tooltip)}</span>'
             f'</div>'
         )
-    sub_metric_html = f'<div class="sub-metric">{html_mod.escape(subtext)}</div>' if subtext else ""
+    sub_metric_html = f'<div class="sub-metric">{_glue(html_mod.escape(subtext))}</div>' if subtext else ""
     icon_html = f'<span class="card-icon">{get_icon(icon, size=12)}</span> ' if icon else ""
     st.markdown(
         f'<div class="metric-card {html_mod.escape(color_class)}">'
-        f'<span class="label">{icon_html}{html_mod.escape(label)}</span>'
-        f"<h2>{html_mod.escape(value)}</h2>"
+        f'<span class="label">{icon_html}{_own_case(_glue(html_mod.escape(label)))}</span>'
+        f"{_figure(value)}"
         f"{sub_metric_html}"
         f"{tooltip_html}"
         f"</div>",
@@ -681,7 +700,7 @@ def render_info_box(title: str, content: str, color: str = "cyan") -> None:
     rose / violet)."""
     st.markdown(
         f'<div class="info-box {html_mod.escape(color)}">'
-        f"<h4>{html_mod.escape(title)}</h4><p>{html_mod.escape(content)}</p></div>",
+        f"<h4>{html_mod.escape(title)}</h4><p>{_glue(html_mod.escape(content))}</p></div>",
         unsafe_allow_html=True,
     )
 
@@ -691,7 +710,7 @@ def render_warning_box(title: str, content: str) -> None:
     st.markdown(
         f'<div class="warning-box"><div class="icon"></div><div>'
         f'<div class="title">{html_mod.escape(title)}</div>'
-        f'<div class="content">{html_mod.escape(content)}</div>'
+        f'<div class="content">{_glue(html_mod.escape(content))}</div>'
         f'</div></div>',
         unsafe_allow_html=True,
     )
@@ -889,7 +908,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
              font-size:{FS['2xs']}; font-weight:600; text-transform:uppercase;
              letter-spacing:0.06em; padding:0.5rem 0.75rem; line-height:16px;
              border-top:1px solid {t['border']}; border-bottom:1px solid {t['border']}; }}
-    .empty {{ text-align:center; color:{t['ink_quaternary']}; font-size:{FS['xs']};
+    .empty {{ text-align:left; color:{t['ink_quaternary']}; font-size:{FS['xs']};
               line-height:20px; padding:2rem 1rem; }}
     """
 
@@ -901,9 +920,9 @@ def table_iframe_height(n_rows: int, *, extra_rows: int = 0, max_height: int = 5
         # as one row it was 47px short and an empty table drew a scrollbar.
         return int(min(TABLE_HEADER_H + TABLE_EMPTY_H + 4, max_height))
     content = TABLE_HEADER_H + (n_rows + extra_rows) * TABLE_ROW_H + 4
-    if content <= max_height:
+    if content <= max_height + 2 * TABLE_ROW_H:
         return int(content)
-    # A longer table stops half-way down a row, so it is plain there are more.
+    # A longer table stops half-way down a row, so it is plain there are more; one or two rows over, it is shown whole.
     return int(TABLE_HEADER_H + (max(1, round((max_height - TABLE_HEADER_H) / TABLE_ROW_H)) - 0.5) * TABLE_ROW_H)
 
 
@@ -913,7 +932,7 @@ def _fmt_cell(value, precision: int) -> str:
     Dates render date-only: Sanket is a daily/weekly system, so a Timestamp's
     ``00:00:00`` time component is noise — never shown.
     """
-    if value is None:
+    if value is None or (isinstance(value, str) and not value.strip()):    # an empty cell says so
         return "—"
     if isinstance(value, (pd.Timestamp, _dt.date)):
         try:
@@ -1007,7 +1026,7 @@ def _prettify_header(name: str) -> str:
             out.append(word)
         else:
             out.append(word[:1].upper() + word[1:])
-        if not word[:1].isalnum():                # Δ, %, … verbatim
+        if not word[:1].isalnum() or "α" <= word[:1] <= "ω":                # Δ, %, … verbatim
             out[-1] = word
     return " ".join(out)
 
@@ -1148,7 +1167,7 @@ def render_data_table(
             cells.append(f'<th class="lbl">{html_mod.escape(str(idx_header))}</th>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
-            cells.append(f'<th class="{cls}">{html_mod.escape(_header(c))}</th>')
+            cells.append(f'<th class="{cls}">{_own_case(html_mod.escape(_header(c)))}</th>')
         return "".join(cells)
 
     direction_cols = direction_cols or set()
@@ -1267,8 +1286,8 @@ def render_set_board(cards: "list[dict]") -> None:
     for c in cards:
         e = html_mod.escape
         sides = "".join(
-            f'<div class="sc-side {e(tone)}"><span class="g">{e(g)}</span>'
-            f'<span class="n">{e(str(n))}</span><span class="t">{e(sub)}</span></div>'
+            f'<div class="sc-side {e(tone if n else 'dim')}"><span class="g">{e(g)}</span>'
+            f'<span class="n">{e(f'{n:,}' if isinstance(n, int) else str(n))}</span><span class="t">{e(sub)}</span></div>'
             for g, n, sub, tone in c.get("sides", []))
         wl, wv = c.get("watch", ("", ""))
         watch = (f'<div class="sc-watch"><span class="k">{e(wl)}</span>'
