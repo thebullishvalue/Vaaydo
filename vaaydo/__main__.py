@@ -34,13 +34,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     from dataclasses import replace
+    from .clock import today_ist
     from .config import DEFAULT
     from .data import bhavcopy, store
 
     if a.cmd == "sync":
         have = bhavcopy.available_days()
         start = a.start or (have[-1] + timedelta(days=1) if have else bhavcopy.FIRST_UDIFF_DAY)
-        bhavcopy.sync(start, date.today(), progress=lambda i, n, d: print(f"\r{i}/{n} {d}", end=""))
+        bhavcopy.sync(start, today_ist(), progress=lambda i, n, d: print(f"\r{i}/{n} {d}", end=""))
         print(f"\nlatest session: {bhavcopy.latest_day()}")
     elif a.cmd == "research":
         from . import research as R

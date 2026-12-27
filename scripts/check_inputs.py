@@ -28,7 +28,7 @@ def say(level: str, msg: str) -> None:
     out.append((level, msg))
 
 
-today = pd.Timestamp.today().normalize()
+today = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize()     # NSE's date, not the server's
 F = pd.read_parquet(DATA / "futures.parquet", columns=["date", "symbol", "expiry", "open", "close", "lot"])
 F["date"] = pd.to_datetime(F["date"])
 F["expiry"] = pd.to_datetime(F["expiry"])

@@ -20,12 +20,12 @@ warnings.filterwarnings("ignore")
 import ui.components as ui
 from ui.theme import inject_css, one_stays, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
 from vaaydo import curator, index_desk, signal
-from vaaydo.clock import today_ist
+from vaaydo.clock import IST, today_ist
 from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.10.1"
+VERSION = "7.10.2"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -367,7 +367,7 @@ if run_clicked and kind == INDICES:
     key = "latest" if asof >= today else asof.isoformat()
     try:
         step(slot, 5, "reading the index chains")
-        dk = cached("desk", key, datetime.now().strftime("%Y-%m-%d %H"),
+        dk = cached("desk", key, datetime.now(IST).strftime("%Y-%m-%d %H"),
                     traced(slot, "Index desk", {"Indices": "NIFTY · BANKNIFTY", "As of": key, "Mode": mode},
                            lambda hook: index_desk.run(None if key == "latest" else date.fromisoformat(key),
                                                        progress=hook), _desk_card), keep=4)
@@ -386,7 +386,7 @@ elif run_clicked:
     key = "latest" if asof >= today else asof.isoformat()
     try:
         step(slot, 3, "loading the bundle")
-        r = cached("run", key, datetime.now().strftime("%Y-%m-%d %H"),
+        r = cached("run", key, datetime.now(IST).strftime("%Y-%m-%d %H"),
                    traced(slot, "F&O screener", {"Universe": universe, "As of": key, "Mode": mode},
                           lambda hook: curator.run(None if key == "latest" else asof, progress=hook), _run_card))
         step(slot, 100, "analysis complete")

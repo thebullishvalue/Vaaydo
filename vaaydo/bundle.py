@@ -11,12 +11,13 @@ All from July 2024 on. `refresh()` appends sessions published since the bundle e
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from .clock import today_ist
 from .config import UA
 from .data import bhavcopy
 
@@ -154,7 +155,7 @@ def refresh(progress=print) -> None:
     last = have["date"].max().date()
     new_days = []
     d = last + timedelta(days=1)
-    while d <= date.today():
+    while d <= today_ist():
         if d.weekday() < 5 and bhavcopy.fetch_day(d) is not None:
             new_days.append(d)
         d += timedelta(days=1)
@@ -244,7 +245,7 @@ def refresh_index(new_days, progress=print) -> None:
     # the holiday list drives sessions-to-expiry beyond the last file: warn while it is provisional
     hol = pd.read_csv(ROOT / "nse_holidays.csv")
     prov = hol[hol["source"].astype(str).str.startswith("PROVISIONAL")]
-    nxt_year = str(date.today().year + (1 if date.today().month == 12 else 0))
+    nxt_year = str(today_ist().year + (1 if today_ist().month == 12 else 0))
     if len(prov) or not hol["date"].astype(str).str.startswith(nxt_year).any():
         progress(f"WARNING: data/nse_holidays.csv has {len(prov)} provisional dates; update it from NSE's holiday circular")
 

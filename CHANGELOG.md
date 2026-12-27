@@ -11,6 +11,11 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.10.2] — 2026-12-27
+### Fixed
+- **"Today" is India's date in the last places that took the server's**, which is a day behind from midnight to 05:30 IST: the nightly data
+  update, the `sync` command and the check of the inputs. The app's own pages had it right already.
+
 ## [7.10.1] — 2026-12-27
 ### Fixed
 - **From and To stand one under the other in the rail.** Side by side, each date was cut to "2025/12/2". They read day first.
