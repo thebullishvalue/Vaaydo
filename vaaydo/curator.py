@@ -22,6 +22,7 @@ import pandas as pd
 
 from . import banlist, bundle, ledger as LG, renames as RN, session, signal
 from .data import bhavcopy
+from .logger_config import console
 from .simulate import futures_cost
 
 STATE_ORDER = {"▲ NEW": 0, "▼ NEW": 1, "EXIT": 2, "LONG": 3, "SHORT": 4, "STOPPED": 5, "READY ▲": 6, "READY ▼": 7, "—": 8}
@@ -174,11 +175,7 @@ def run(asof: date | None = None, progress=None) -> Run:
     P = RN.apply(P, ren)
     if levels_warn:
         notes.append("Stop levels: " + levels_from + ".")
-        try:
-            from .logger_config import console
-            console.warning(levels_from)
-        except Exception:
-            pass
+        console.warning(levels_from)
     ratios = {}
     med = P.groupby("date")[["stopL_r", "stopS_r"]].median()
     ratios[("*", 1)], ratios[("*", -1)] = med["stopL_r"], med["stopS_r"]   # fallback: the day's median distance
@@ -194,7 +191,8 @@ def run(asof: date | None = None, progress=None) -> Run:
                          "shown for that day may not have been allowed.")
         ban = frozenset((d, ren.get(x, x)) for d, x in ban)
         nb_date, nb = banlist.next_session(A) if asof is None or pd.Timestamp(asof) >= A else (None, None)
-    except Exception:
+    except Exception as e:
+        console.event("source", "failed", "F&O ban list", why=f"{type(e).__name__}: {e}", instead="the shipped sessions")
         ban, nb_date, nb = frozenset((d, ren.get(x, x)) for d, x in banlist.banned()), None, None
         notes.append("F&O ban list: only the shipped sessions could be read.")
     say(55, "replaying the book")
@@ -224,7 +222,8 @@ def run(asof: date | None = None, progress=None) -> Run:
     dl = session.delivery(A.date()).set_index("symbol")
     try:
         sect = pd.read_parquet(bundle.SECT).set_index("symbol")
-    except Exception:
+    except Exception as e:
+        console.event("source", "failed", "sector map", why=f"{type(e).__name__}: {e}", instead="no industries")
         sect = pd.DataFrame(columns=["name", "industry"])
 
     def g(row, key):

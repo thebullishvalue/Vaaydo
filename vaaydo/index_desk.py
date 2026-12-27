@@ -22,6 +22,7 @@ from . import pricing
 from .bundle import ROOT
 from .clock import today_ist
 from .config import RISK_FREE
+from .logger_config import console
 
 PANEL_B = ROOT / "index_panel.parquet"
 PART_B = ROOT / "participant_oi.parquet"
@@ -33,6 +34,10 @@ WB_TESTS_B = ROOT / "workbook_tests.parquet"
 NROUND_B = ROOT / "nifty_combined_tests.parquet"
 NTRADES_B = ROOT / "nifty_combined_trades.parquet"
 IFUT_B = ROOT / "index_futures.parquet"
+
+
+def _missed(what: str, e: Exception, instead: str) -> None:
+    console.event("source", "failed", what, why=f"{type(e).__name__}: {e}", instead=instead)
 
 
 def nifty_reads(P: pd.DataFrame, pf: pd.DataFrame, B: pd.DataFrame) -> dict:
@@ -206,8 +211,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
                 x = I.participant_day(d)
                 if x is not None:
                     Pt = pd.concat([Pt, x], ignore_index=True)
-            except Exception:
-                pass
+            except Exception as e:
+                _missed(f"participant positions {d:%d %b %Y}", e, "the sessions before")
     pf = I.participant_features(Pt) if len(Pt) else pd.DataFrame()
     if len(Pt) and Pt["date"].max() < A:
         notes.append(f"Participant positions are through {Pt['date'].max():%d %b}; NSE publishes them in the evening.")
@@ -222,8 +227,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
         need = [d for d in bhavcopy.available_days() if after < pd.Timestamp(d) <= A]
         if need:
             vix = pd.concat([vix, I.vix_nse(need)]).groupby(level=0).last()
-    except Exception:
-        pass
+    except Exception as e:
+        _missed("India VIX", e, "the sessions held")
     if not len(vix):
         notes.append("India VIX could not be read; volatility panels use the chain's own IV.")
     elif vix.index.max() < A:
@@ -234,8 +239,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
     try:
         from .data import bhavcopy
         bhavcopy.fetch_day(A.date())                    # make sure the session's file is on disk
-    except Exception:
-        pass
+    except Exception as e:
+        _missed(f"option chain file {A:%d %b %Y}", e, "the file on disk")
     for s in I.INDICES:
         try:
             views[s] = chain_view(A.date(), s)

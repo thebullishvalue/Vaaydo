@@ -16,6 +16,7 @@ import pandas as pd
 import requests
 
 from .config import DATA_DIR, UA
+from .logger_config import console
 
 URL = "https://nsearchives.nseindia.com/archives/fo/sec_ban/fo_secban_{d:%d%m%Y}.csv"
 HEADERS = {"User-Agent": UA}
@@ -28,9 +29,11 @@ def day(d, session=None) -> list[str] | None:
         try:
             r = s.get(URL.format(d=d), headers=HEADERS, timeout=30)
             break
-        except Exception:
+        except Exception as e:
+            why = f"{type(e).__name__}: {e}"
             time.sleep(2 * (attempt + 1))
     else:
+        console.event("source", "failed", f"F&O ban list {d:%d %b %Y}", why=why, tries=3)
         return None
     if r.status_code != 200 or not r.text.startswith("Securities in Ban"):
         return None

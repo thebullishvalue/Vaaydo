@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import warnings
+from time import perf_counter
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -17,15 +18,20 @@ import streamlit as st
 
 warnings.filterwarnings("ignore")
 
-import ui.components as ui
-from ui.theme import inject_css, one_stays, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
-from vaaydo import curator, index_desk, signal
-from vaaydo.clock import IST, today_ist
-from vaaydo.logger_config import console, capture_library_output, route_logging
-import ui.desk as desk_view
-from vaaydo.universe import UNIVERSES, constituents
+import boot
 
-VERSION = "7.10.2"
+for attempt in boot.attempts():
+    with attempt:
+        import ui.components as ui
+        from ui import usage
+        from ui.theme import inject_css, one_stays, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
+        from vaaydo import curator, index_desk, signal
+        from vaaydo.clock import IST, today_ist
+        from vaaydo.logger_config import console, capture_library_output, route_logging
+        import ui.desk as desk_view
+        from vaaydo.universe import UNIVERSES, constituents
+
+VERSION = "7.11.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -67,6 +73,8 @@ capture_library_output()
 route_logging(console, names=("vaaydo",))
 console.banner("VAAYDO", VERSION, "F&O Trade Screener · Option Positioning · Stock Futures",
                {"Data": "NSE end-of-day archives · data/ bundle since Jul 2024"})
+usage.begin()
+usage.view(theme=theme_choice())
 
 
 def render_appearance_control() -> None:
@@ -328,7 +336,8 @@ def health_state(asof=None) -> dict | None:
     from vaaydo import health as HM
     try:
         return HM.assess(pd.read_parquet(HM.HEALTH), track(), asof)
-    except Exception:
+    except Exception as e:
+        console.event("source", "failed", "health panel", once="health", why=f"{type(e).__name__}: {e}", instead="no Health")
         return None
 
 
@@ -345,6 +354,7 @@ def uni_filter(df: pd.DataFrame, members) -> pd.DataFrame:
 refresh = st.session_state.pop("_refresh", False)
 prev_asof = None
 if refresh:
+    usage.event("session", "reset", by="Refresh data")
     # same settings as the run on screen, with everything re-read first
     clear_caches()
     if st.session_state.get("view") == INDICES and st.session_state.get("desk") is not None:
@@ -362,15 +372,26 @@ if refresh:
     if mode == "Single Date" and asof is not None and asof >= today - timedelta(days=1):
         asof = today                       # "latest": pick up a session published since
     run_clicked = True
+_fresh: list[str] = []                    # filled when a run is computed, not taken from the hour's store
+
+
+def _computing(compute):
+    def go():
+        _fresh.append("")
+        return compute()
+    return go
+
+
+_t0 = perf_counter()
 if run_clicked and kind == INDICES:
     slot = st.empty()
     key = "latest" if asof >= today else asof.isoformat()
     try:
         step(slot, 5, "reading the index chains")
         dk = cached("desk", key, datetime.now(IST).strftime("%Y-%m-%d %H"),
-                    traced(slot, "Index desk", {"Indices": "NIFTY · BANKNIFTY", "As of": key, "Mode": mode},
-                           lambda hook: index_desk.run(None if key == "latest" else date.fromisoformat(key),
-                                                       progress=hook), _desk_card), keep=4)
+                    _computing(traced(slot, "Index desk", {"Indices": "NIFTY · BANKNIFTY", "As of": key, "Mode": mode},
+                                      lambda hook: index_desk.run(None if key == "latest" else date.fromisoformat(key),
+                                                                  progress=hook), _desk_card)), keep=4)
         step(slot, 100, "desk ready")
         st.session_state["desk"] = dk
         st.session_state["view"] = INDICES
@@ -378,8 +399,10 @@ if run_clicked and kind == INDICES:
         st.session_state["run_error"] = None
         if refresh:
             st.session_state["_refreshed"] = (prev_asof, getattr(dk, "asof", None))
+        usage.event("run", "ok" if _fresh else "cached", "index desk", since=_t0, asof=f"{dk.asof:%d %b %Y}", mode=mode)
     except Exception as e:
         st.session_state["run_error"] = str(e)
+        usage.event("run", "failed", "index desk", since=_t0, asof=key, mode=mode, why=f"{type(e).__name__}: {e}")
     slot.empty()
 elif run_clicked:
     slot = st.empty()
@@ -387,8 +410,8 @@ elif run_clicked:
     try:
         step(slot, 3, "loading the bundle")
         r = cached("run", key, datetime.now(IST).strftime("%Y-%m-%d %H"),
-                   traced(slot, "F&O screener", {"Universe": universe, "As of": key, "Mode": mode},
-                          lambda hook: curator.run(None if key == "latest" else asof, progress=hook), _run_card))
+                   _computing(traced(slot, "F&O screener", {"Universe": universe, "As of": key, "Mode": mode},
+                                     lambda hook: curator.run(None if key == "latest" else asof, progress=hook), _run_card)))
         step(slot, 100, "analysis complete")
         st.session_state["run"] = r
         st.session_state["run_meta"] = dict(universe=universe, mode=mode, start=start, asof=asof)
@@ -396,8 +419,10 @@ elif run_clicked:
         st.session_state["run_error"] = None
         if refresh:
             st.session_state["_refreshed"] = (prev_asof, r.asof)
+        usage.event("run", "ok" if _fresh else "cached", "screener", since=_t0, asof=f"{r.asof:%d %b %Y}", universe=universe, mode=mode)
     except Exception as e:
         st.session_state["run_error"] = str(e)
+        usage.event("run", "failed", "screener", since=_t0, asof=key, universe=universe, mode=mode, why=f"{type(e).__name__}: {e}")
     slot.empty()
 
 def _set_refresh(v=True) -> None:
@@ -515,19 +540,29 @@ def refreshed_notice() -> list:
                  "(the evening file lands around 18:00 IST); the ban list and index lists were re-read.")]
 
 
+_failed = st.session_state.get("run_error") or ""
 view = st.session_state.get("view")
 if view == INDICES and st.session_state.get("desk") is not None:
-    run_error_state()
-    ui.render_notice_rail(refreshed_notice())
-    desk_view.render(st.session_state["desk"], st.session_state.get("desk_meta", {}))
-    footer()
+    with usage.drawing("Indices", failed=_failed, mode=st.session_state.get("desk_meta", {}).get("mode")):
+        run_error_state()
+        ui.render_notice_rail(refreshed_notice())
+        desk_view.render(st.session_state["desk"], st.session_state.get("desk_meta", {}))
+        footer()
     st.stop()
 if r is None or view != STOCKS:
-    landing()
-    footer()
+    with usage.drawing("Start", failed=_failed):
+        landing()
+        footer()
     st.stop()
 
 # ── results ─────────────────────────────────────────────────────────────────
+_t0, st.session_state["_usage_page"] = perf_counter(), meta.get("mode", "Screener")
+
+
+def _exported(what: str):
+    return lambda: usage.event("export", "ok", what)
+
+
 members = constituents(meta.get("universe", "All F&O stocks"))
 uname = meta.get("universe", "All F&O stocks")
 scr = uni_filter(r.screen, members)
@@ -1130,11 +1165,14 @@ if meta.get("mode") == "Single Date":
                                  icon="download")
         with ui.panel("sd-exports", context=f"Exports · as of {r.asof:%d %b %Y} · CSV"):
             foot = ui.panel_foot("sd-exports", "Every row and column, not only what is on screen.")
-        foot.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv", on_click="ignore")
-        foot.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv", on_click="ignore")
-        foot.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv", on_click="ignore")
+        foot.download_button("Screen (CSV)", scr.to_csv(index=False).encode(), f"vaaydo_screen_{r.asof:%Y%m%d}.csv",
+                             on_click=_exported("screen as CSV"))
+        foot.download_button("Positions (CSV)", book_pos.to_csv(index=False).encode(), f"vaaydo_positions_{r.asof:%Y%m%d}.csv",
+                             on_click=_exported("positions as CSV"))
+        foot.download_button("Legs (CSV)", book_legs.to_csv(index=False).encode(), f"vaaydo_legs_{r.asof:%Y%m%d}.csv",
+                             on_click=_exported("legs as CSV"))
         foot.download_button("Closed trades (CSV)", closed_trades_csv(tr) if len(tr) else b"", f"vaaydo_closed_trades_{r.asof:%Y%m%d}.csv",
-                             disabled=not len(tr), on_click="ignore")
+                             disabled=not len(tr), on_click=_exported("closed trades as CSV"))
         ui.render_section_header("Definitions", icon="info")
         ui.render_kv_table({
             "Score rank": "the 10-session average of the day's option-positioning rank (put/call volume and OI, put skew, "
@@ -1231,3 +1269,4 @@ else:
                                   label_col="Book")
 
 footer()
+usage.page(meta.get("mode", "Screener"), _t0, failed=_failed, universe=uname)

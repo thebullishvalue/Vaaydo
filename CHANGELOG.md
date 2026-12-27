@@ -11,6 +11,15 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.11.0] — 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Visits, pages, runs, each data file and what was used when one was missing, exports and
+  failures. A click that changes nothing adds no line, and nothing private is written.
+### Fixed
+- **An update no longer breaks a page that is open.** Streamlit dropped the app's code file by file while pages were still
+  reading it, and a page could fail with a KeyError. Changed code is now read all at once, one page at a time.
+
 ## [7.10.2] — 2026-12-27
 ### Fixed
 - **"Today" is India's date in the last places that took the server's**, which is a day behind from midnight to 05:30 IST: the nightly data

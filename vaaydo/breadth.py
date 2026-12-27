@@ -24,6 +24,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .logger_config import console
+
 PE_BREAK = pd.Timestamp("2021-03-31")
 # variables the workbook selects for fair PE (selector = 1), COUNT excluded (its changelog removes it)
 FAIR_PE_X = ["IN10Y", "IN02Y", "IN30Y", "INIRYY", "REPO", "US02Y", "US10Y", "US30Y", "NIFTY50_DY",
@@ -146,7 +148,8 @@ def ad_ratio_day(d) -> float | None:
     from .data import equity
     try:
         e = equity.load([d])
-    except Exception:
+    except Exception as why:
+        console.event("source", "failed", f"equity file {pd.Timestamp(d):%d %b %Y}", why=f"{type(why).__name__}: {why}", instead="NSE again")
         e = None
     if e is None or not len(e):
         x = equity.fetch_day(d)
@@ -186,12 +189,15 @@ UDIFF_FROM = pd.Timestamp("2024-07-08")      # the old CM bhavcopy stops; sec_bh
 
 def _get(url, session, tries=3):
     import time
+    why = ""
     for k in range(tries):
         try:
             r = session.get(url, headers=NSE_HEADERS, timeout=30)
             return r if r.status_code == 200 else None
-        except Exception:
+        except Exception as e:
+            why = f"{type(e).__name__}: {e}"
             time.sleep(2 * (k + 1))
+    console.event("source", "failed", url.rsplit("/", 1)[-1], why=why, tries=tries)
     return None
 
 
