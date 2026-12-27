@@ -33,6 +33,7 @@ import datetime as _dt
 import html as html_mod
 import re as _re
 from contextlib import contextmanager as _contextmanager
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -808,7 +809,10 @@ _table_tokens = table_tokens
 
 #: Webfont the iframe must import for itself, for the same isolation reason.
 _TABLE_FONTS = ("https://fonts.googleapis.com/css2?"
-                "family=JetBrains+Mono:wght@400;500;600;700&display=swap")
+                "family=JetBrains+Mono:wght@400..700&display=swap")
+
+#: The signs those files leave out, ₹ among them: the page's own block (ui/theme.css, SIGNS).
+_TABLE_SIGNS = _re.search(r"/\* SIGNS.*?\*/(.*?)/\* end of SIGNS", Path(__file__).with_name("theme.css").read_text(encoding="utf-8"), _re.S)[1]
 
 #: THE TYPE RAMP, mirrored for markup that cannot read a CSS variable.
 #:
@@ -842,7 +846,7 @@ FS = {
 #: through to the generic `monospace` keyword — the system default (Menlo,
 #: Courier). That makes the tables the one surface in the app rendering in a
 #: typeface the rest of the UI does not use, which is exactly how it reads.
-MONO_STACK = "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace"
+MONO_STACK = "'JetBrains Mono',Inter,ui-monospace,SFMono-Regular,Menlo,monospace"
 
 #: Row and header geometry, shared by ``render_data_table`` and the bespoke
 #: tables so a Sanket screener table and a Tattva DataFrame are the same object.
@@ -871,6 +875,7 @@ def table_shell_css(*, max_height: int = 520) -> str:
     t = table_tokens()
     return f"""
     @import url('{_TABLE_FONTS}');
+    {_TABLE_SIGNS}
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     html {{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }}   /* iOS keeps the type scale as written (theme.css: "Text keeps its size on a phone") */
     body {{ font-family:{MONO_STACK};
