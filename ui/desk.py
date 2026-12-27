@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import ui.components as ui
-from ui.theme import chart_color, chart_layout, style_axes
+from ui.theme import chart_color, chart_layout, one_stays, style_axes
 
 
 def _pct(x, d=1, sign=True):
@@ -72,8 +72,8 @@ def _index_picker(key: str) -> str:
     """
     pick, _ = st.columns([1, 2])
     with pick:
-        v = st.segmented_control("Index", list(INDEXES), default=INDEXES[0], key=key,
-                                 label_visibility="collapsed")
+        v = st.segmented_control("Index", list(INDEXES), key=key,
+                                 label_visibility="collapsed", on_change=one_stays(key, INDEXES[0]))
     return v or INDEXES[0]
 
 

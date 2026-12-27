@@ -18,14 +18,14 @@ import streamlit as st
 warnings.filterwarnings("ignore")
 
 import ui.components as ui
-from ui.theme import inject_css, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
+from ui.theme import inject_css, one_stays, keep_day, keep_pick, keep_view, kept_appearance, progress_bar, chart_layout, style_axes, chart_color
 from vaaydo import curator, index_desk, signal
 from vaaydo.clock import today_ist
 from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.9.4"
+VERSION = "7.10.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -74,7 +74,7 @@ def render_appearance_control() -> None:
     with st.container(key="appearance"):
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control("Appearance", list(APPEARANCES), key="theme_mode",
-                                    default=theme_choice(), label_visibility="collapsed",
+                                    on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
                                     help="Slate — dark, for working. Paper — light, for reading and print.")
         if mode is not None and mode != theme_choice():
             st.session_state[_THEME_CHOICE] = mode
