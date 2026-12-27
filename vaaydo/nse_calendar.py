@@ -60,3 +60,15 @@ def sessions_after(last: pd.Timestamp, until: pd.Timestamp, hol: np.ndarray) -> 
 def session_offset(last: pd.Timestamp, k: int, hol: np.ndarray) -> pd.Timestamp:
     """The k-th NSE session after `last` (k >= 1)."""
     return pd.Timestamp(np.busday_offset(pd.Timestamp(last).date(), k, roll="forward", holidays=hol))
+
+
+def latest_session_note(shown, asked, today) -> str:
+    """Why the session shown is earlier than the day asked for: NSE was closed, or its evening file is missing."""
+    shown, asked = pd.Timestamp(shown), pd.Timestamp(asked)
+    hol = holidays()
+    last = pd.Timestamp(np.busday_offset(asked.date(), 0, roll="backward", holidays=hol))    # the last session by then
+    if last <= shown:
+        return f"NSE was closed on {asked:%d %b}; showing its last session, {shown:%d %b %Y}."
+    why = "is not out yet (it publishes around 18:00 IST)" if last.date() == pd.Timestamp(today).date() else \
+        "has not been published yet"
+    return f"NSE's file for {last:%d %b} {why}; showing {shown:%d %b %Y}."

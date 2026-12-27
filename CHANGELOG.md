@@ -11,6 +11,23 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.10.1] — 2026-12-27
+### Fixed
+- **From and To stand one under the other in the rail.** Side by side, each date was cut to "2025/12/2". They read day first.
+- **On a closed day the desk says so**: "NSE was closed on 27 Dec; showing its last session, 24 Dec 2026". It had said that the file was not out yet.
+- The Rollover chart names a month it has no bar for, and why. The labels of the spot, flip and max pain lines have
+  a space of their own above the bars.
+- "P&L (all legs, before charges)" is "P&L", with the condition in the table's heading strip: four columns are back in view.
+- **Wide tables**: a text column that starts past the edge of the frame runs on one line. Wrapped, it made every row tall for words nobody
+  could see yet.
+- **A date or a figure is not split at the end of a line.** "to 29 / Dec" and "₹2.72 / L" were. Now the whole of it moves down.
+- A list in the cards of the start screen breaks after its dot. A line could begin with one.
+- On a phone the year stands under its month on a weekly chart. Beside it, the dates were tilted.
+- The signal board runs on Python 3.10 and 3.11, as the README says. One line needed 3.12.
+- The upload box is as tall as its words, which had run out of it.
+
+---
+
 ## [7.10.0] — 2026-12-27
 ### Fixed
 - **A finger passing over a chart scrolls the page.** It zoomed the chart instead, and the page stood still. A tap shows the

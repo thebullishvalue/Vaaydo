@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import ui.components as ui
-from ui.theme import chart_color, chart_layout, one_stays, style_axes
+from ui.theme import chart_color, chart_layout, one_stays, panel_bg, style_axes
 
 
 def _pct(x, d=1, sign=True):
@@ -77,6 +77,17 @@ def _index_picker(key: str) -> str:
     return v or INDEXES[0]
 
 
+# the participants by the names the table gives them (the charts said "PRO")
+PARTY = {"fii": "FII", "client": "Client", "pro": "Pro", "dii": "DII"}
+
+
+def _left_out(expiries) -> str:
+    """The months a rollover chart has no bar for, because no session fell on that day: said, or the gap goes unexplained."""
+    have = pd.to_datetime(pd.Series(list(expiries))).dt.to_period("M")
+    gone = [m for m in pd.period_range(have.min(), have.max(), freq="M") if m not in set(have)] if len(have) else []
+    return f" · no session that day in {', '.join(m.strftime('%b %y') for m in gone)}" if gone else ""
+
+
 def _vlines(fig, lines, span: float | None = None) -> None:
     """Reference lines whose labels do not collide.
 
@@ -89,13 +100,19 @@ def _vlines(fig, lines, span: float | None = None) -> None:
     if not live:
         return
     span = span or ((live[-1][0] - live[0][0]) or 1.0) * 4
-    level, prev = 0, None
+    level, prev, most = 0, None, 0
     for i, (x, nm, c, dash) in enumerate(live):
         level = level + 1 if prev is not None and x - prev < span / 8 else 0
-        prev = x
+        prev, most = x, max(most, level)
         side = "left" if i == len(live) - 1 and len(live) > 1 else "right"
         fig.add_vline(x=x, line_dash=dash, line_color=chart_color(c), annotation_text=nm,
-                      annotation_position=f"top {side}", annotation_y=1 - 0.09 * level, annotation_yanchor="top")
+                      annotation_position=f"top {side}", annotation_y=1 - 0.09 * level, annotation_yanchor="top",
+                      annotation_bgcolor=panel_bg())      # on the panel's own ground: the neighbouring lines ran through the words
+    # room above the tallest bar for the rows of labels, which stood over it
+    ys = np.concatenate([np.asarray(t.y, dtype=float) for t in fig.data] or [np.array([0.0])])
+    lo, hi, room = min(0.0, np.nanmin(ys)), max(0.0, np.nanmax(ys)), 0.09 * (most + 1) + 0.03
+    if hi > lo:
+        fig.update_yaxes(range=[lo - 0.05 * (hi - lo), (hi - room * lo) / (1 - room)])
 
 
 def _regime(row) -> tuple[str, str]:
@@ -130,7 +147,7 @@ def _index_card(P, sym, dk):
     ]
     with ui.panel(f"desk-{sym}", sym, context=f"{pd.Timestamp(r['date']):%d %b %Y}", chip=(reg, tone)):
         st.markdown('<div class="panel-specs">' + "".join(
-            f'<div class="lookback-row"><span class="lbl">{html.escape(a)}</span><span class="val">{html.escape(b)}</span></div>'
+            f'<div class="lookback-row"><span class="lbl">{html.escape(a)}</span><span class="val">{ui._glue(html.escape(b))}</span></div>'
             for a, b in rows) + "</div>", unsafe_allow_html=True)
 
 
@@ -142,10 +159,10 @@ def _oi_chart(v, sym, r):
     fig = go.Figure()
     fig.add_bar(x=pr["strike"], y=pr.get("oi_ce", 0) / 1e5, name="Call OI", marker_color=chart_color("rose"), opacity=0.85)
     fig.add_bar(x=pr["strike"], y=-pr.get("oi_pe", 0) / 1e5, name="Put OI", marker_color=chart_color("emerald"), opacity=0.85)
-    _vlines(fig, ((S, "spot", "accent", "dot"), (r.get("max_pain"), "max pain", "amber", "dot"),
-                  (r.get("flip"), "gamma flip", "violet", "dot")), span=hi - lo)
     fig.update_layout(**chart_layout(height=380), barmode="relative")
     style_axes(fig)
+    _vlines(fig, ((S, "spot", "accent", "dot"), (r.get("max_pain"), "max pain", "amber", "dot"),
+                  (r.get("flip"), "gamma flip", "violet", "dot")), span=hi - lo)
     ui.render_chart_panel(fig, f"oi-{sym}", f"{sym} open interest by strike · {pd.Timestamp(v['expiry']):%d %b} expiry",
                           units="lakh units · calls up, puts down")
     fig2 = go.Figure()
@@ -163,9 +180,9 @@ def _gex_chart(v, sym, r):
     g = g[(g["strike"] >= S * 0.94) & (g["strike"] <= S * 1.06)]
     fig = go.Figure(go.Bar(x=g["strike"], y=g["gex_cr"],
                            marker_color=[chart_color("emerald") if y >= 0 else chart_color("rose") for y in g["gex_cr"]]))
-    _vlines(fig, ((S, "spot", "accent", "dot"), (r.get("flip", np.nan), "flip", "violet", "dash")), span=S * 0.12)
     fig.update_layout(**chart_layout(height=320, show_legend=False))
     style_axes(fig)
+    _vlines(fig, ((S, "spot", "accent", "dot"), (r.get("flip", np.nan), "flip", "violet", "dash")), span=S * 0.12)
     ui.render_chart_panel(fig, f"gex-{sym}", f"{sym} dealer gamma by strike (options ≤ 60 days)",
                           units="₹ Cr of delta per 1% move · dealers long calls, short puts")
 
@@ -227,7 +244,7 @@ def _participants(dk, start):
     fig = go.Figure()
     for g, c in (("fii", "accent"), ("client", "amber"), ("pro", "violet"), ("dii", "emerald")):
         if f"{g}_fut_long" in pf:
-            fig.add_scatter(x=pf.index, y=pf[f"{g}_fut_long"] * 100, name=g.upper() if g != "client" else "Client",
+            fig.add_scatter(x=pf.index, y=pf[f"{g}_fut_long"] * 100, name=PARTY[g],
                             line_color=chart_color(c))
     fig.add_hline(y=50, line_dash="dot", line_color=chart_color("slate"))
     fig.update_layout(**chart_layout(height=320))
@@ -235,7 +252,7 @@ def _participants(dk, start):
     ui.render_chart_panel(fig, "part-fut", "Index futures: long share by participant", units="% of each group's futures that is long")
     fig = go.Figure()
     for g, c in (("fii", "accent"), ("client", "amber"), ("pro", "violet")):
-        fig.add_scatter(x=pf.index, y=pf[f"{g}_opt_bias"] * 100, name=g.upper() if g != "client" else "Client", line_color=chart_color(c))
+        fig.add_scatter(x=pf.index, y=pf[f"{g}_opt_bias"] * 100, name=PARTY[g], line_color=chart_color(c))
     fig.add_hline(y=0, line_dash="dot", line_color=chart_color("slate"))
     fig.update_layout(**chart_layout(height=300))
     style_axes(fig)
@@ -261,7 +278,7 @@ def _futures(P, sym, start):
     fig.update_layout(**chart_layout(height=260, show_legend=False))
     style_axes(fig)
     ui.render_chart_panel(fig, f"roll-{sym}", f"Rollover with {int(r['fut_dte'])} calendar days to expiry, this month against the last twelve",
-                          units="% of futures OI in later months")
+                          units="% of futures OI in later months" + _left_out(same["fut_expiry"]))
     fig = go.Figure()
     fig.add_scatter(x=h["date"], y=h["fut_oi"] / 1e5, name="Futures OI", line_color=chart_color("violet"))
     fig.update_layout(**chart_layout(height=240, show_legend=False))
@@ -300,7 +317,7 @@ def _combined_reads(dk):
 
 def _evidence(dk):
     T = dk.tests
-    ui.render_section_header("Every Index Trade VAAYDO Tested", "Registered before testing (docs/PREREGISTRATION.md). "
+    ui.render_section_header("Every Index Trade VAAYDO Tested", "Registered before testing. "
                              "Pooled NIFTY + BANKNIFTY, Newey–West t, 5-session forward futures return from the next open. "
                              "Accepted only with the registered sign at t ≥ 1 in every period and |t| ≥ 2 overall.", icon="shield")
     if len(T):
@@ -352,7 +369,7 @@ def _evidence(dk):
         summ = C.groupby(["structure", "symbol"]).agg(cycles=("ret", "size"), mean=("ret", "mean"), won=("pnl", lambda x: (x > 0).mean()),
                                                       worst=("ret", "min")).reset_index()
         summ = _index_first(summ, "symbol").sort_values("structure", kind="stable")
-        ui.render_table_panel(pd.DataFrame({"Structure": summ["structure"], "Index": summ["symbol"], "Cycles": summ["cycles"],
+        ui.render_table_panel(pd.DataFrame({"Structure": summ["structure"].map(lambda k: f"Iron {k}"), "Index": summ["symbol"], "Cycles": summ["cycles"],
                                             "Mean per cycle": summ["mean"].map(lambda v: _pct(v, 1)),
                                             "Won": summ["won"].map(lambda v: _pct(v, 0, False)),
                                             "Worst": summ["worst"].map(lambda v: _pct(v, 0))}), "ev-cycles",
@@ -378,10 +395,10 @@ def _evidence(dk):
                                                 "fut": "Futures all"}).drop(columns=["accept"]), "ev-workbook",
                               context="NIFTY · t by period", show_index=False, label_col="Reading")
         ui.render_table_panel(pd.DataFrame([
-            {"Rule": "S0 long, always", "2006–12": 0.34, "2013–18": 0.31, "2019–26": 0.41, "Fut disc": 0.58, "Fut val": 1.15, "Fut final": -0.22},
-            {"Rule": "A1 long when regime > 0", "2006–12": 0.85, "2013–18": 0.12, "2019–26": 0.29, "Fut disc": 0.86, "Fut val": 0.33, "Fut final": -0.31},
+            {"Rule": "S0 long, always", "2006–12": 0.34, "2013–18": 0.31, "2019–26": 0.41, "Fut 2019–22": 0.58, "Fut 2023–24H1": 1.15, "Fut 2024H2–26": -0.22},
+            {"Rule": "A1 long when regime > 0", "2006–12": 0.85, "2013–18": 0.12, "2019–26": 0.29, "Fut 2019–22": 0.86, "Fut 2023–24H1": 0.33, "Fut 2024H2–26": -0.31},
             {"Rule": "A2 long when breadth > 1-year median (paper)", "2006–12": 0.72, "2013–18": 0.31, "2019–26": 0.90,
-             "Fut disc": 1.33, "Fut val": 1.00, "Fut final": -0.37},
+             "Fut 2019–22": 1.33, "Fut 2023–24H1": 1.00, "Fut 2024H2–26": -0.37},
         ]), "ev-workbook-rules", context="net Sharpe by period", show_index=False, label_col="Rule")
         ui.render_note("Net Sharpe. A2 doubles the long-run spot Sharpe in half the time, but loses to plain long on futures "
                        "in 2023–24 and since mid-2024, so it is tracked on paper. After the workbook's dip signal, returns "
@@ -396,7 +413,9 @@ def _evidence(dk):
         for c in ("IC", "MDE", "HAC t", "mom IC", "IC disc", "IC vali", "IC fina"):
             n[c] = n[c].round(3)
         n["accept"] = np.where(n["accept"], "passes", "—")
-        ui.render_table_panel(n.rename(columns={"read": "Read", "accept": "Statistical pass", "yrs+": "Years +"}),
+        n = n[["read", "h", "accept"] + [c for c in n if c not in ("read", "h", "accept")]]      # the verdict beside the name: last, it was off the frame
+        ui.render_table_panel(n.rename(columns={"read": "Read", "h": "Sessions", "n": "Windows", "accept": "Statistical pass", "yrs+": "Years +", "mom IC": "Momentum IC",
+                                        "IC disc": "2019–22", "IC vali": "2023–24H1", "IC fina": "2024H2–26"}),
                               "ev-nishkarsh", context="NIFTY · non-overlapping IC", show_index=False, label_col="Read")
         TR = getattr(dk, "ntrades", None)
         if TR is not None and len(TR):
@@ -430,7 +449,7 @@ def _breadth(dk, start):
         dict(label="Advance / decline", value=f"{r['AD_RATIO']:.2f}", subtext=f"all NSE stocks · {pd.Timestamp(r['DATE']):%d %b}"),
         dict(label="Breadth (10-day EMA)", value=_pct(r["breadth"], 1, False), subtext=f"1-year median {_pct(r['median'], 1, False)}",
              color_class="success" if r["breadth"] > r["median"] else "danger"),
-        dict(label="Regime", value=f"{r['regime']:+.1f}", subtext="RSI + breadth + trend zones, −3 … +3"),
+        dict(label="Regime", value="0.0" if round(r["regime"], 1) == 0 else f"{r['regime']:+.1f}", subtext="RSI + breadth + trend zones, −3 … +3"),
         dict(label="RSI 14", value=f"{r['rsi']:.1f}", subtext=f"bands {_num(r['lower'])} – {_num(r['upper'])}"),
         dict(label="NIFTY P/E", value=f"{r['NIFTY50_PE']:.2f}" if np.isfinite(r.get("NIFTY50_PE", np.nan)) else "—",
              subtext=f"P/B {r.get('NIFTY50_PB', np.nan):.2f} · dividend yield {r.get('NIFTY50_DY', np.nan):.2f}%"),
@@ -452,6 +471,7 @@ def _breadth(dk, start):
         fig.add_scatter(x=ev["DATE"], y=ev["NIFTY"], mode="markers", marker=dict(size=8, symbol="diamond", color=chart_color(c)), name=nm)
     fig.update_layout(**chart_layout(height=320))
     style_axes(fig)
+    fig.update_xaxes(tickformatstops=[dict(dtickrange=["M1", "M12"], value="%b\n%Y")])      # the year under its month: a phone tilted them
     ui.render_chart_panel(fig, "breadth-nifty", "NIFTY with the breadth state and the dip / top signals", units="index")
     rows = [("Advancing share today", _pct(r["adv_share"], 1, False)), ("Relative breadth", _pct(r["rel_breadth"], 1, False)),
             ("A/D momentum", f"{r['rel_ad']:+.2f}"), ("Above 90-day MA", _pct(r["spread90"] / 100, 1)),
@@ -498,10 +518,10 @@ def _vol_tab(dk, P, start):
     ui.render_kpi_strip([
         dict(label="Front ATM IV", value=_pct(r.get("iv_front"), 1, False), subtext=f"{int(r.get('front_dte', 0) or 0)} days"),
         dict(label="30-day ATM IV", value=_pct(r.get("iv_30"), 1, False),
-             subtext=f"{_pct(_pctile(h['iv_30'], r.get('iv_30')), 0, False)} percentile, 1y"),
+             subtext=f"above {_pct(_pctile(h['iv_30'], r.get('iv_30')), 0, False)} of the last year"),
         dict(label="20-day realised", value=_pct(rv, 1, False), subtext="spot"),
         dict(label="India VIX", value=_num(dk.vix.iloc[-1], 2) if len(dk.vix) else "—",
-             subtext=f"{_pct(_pctile(dk.vix, dk.vix.iloc[-1]), 0, False)} percentile, 1y" if len(dk.vix) else ""),
+             subtext=f"above {_pct(_pctile(dk.vix, dk.vix.iloc[-1]), 0, False)} of the last year" if len(dk.vix) else ""),
         dict(label="Priced move to expiry", value=f"±{_pct(r.get('straddle'), 2, False)}",
              subtext=f"±{_num(r.get('straddle', np.nan) * r['spot'])} pts"),
     ], key=f"vol-kpi-{sym}")

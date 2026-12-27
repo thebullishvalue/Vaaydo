@@ -25,7 +25,7 @@ from vaaydo.logger_config import console, capture_library_output, route_logging
 import ui.desk as desk_view
 from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.10.0"
+VERSION = "7.10.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -92,9 +92,9 @@ def inr(x, sign=False) -> str:
     s = "-" if x < 0 else ("+" if sign and x > 0 else "")      # the same minus as every other formatter
     x = abs(x)
     if x >= 1e7:
-        return f"{s}₹{x / 1e7:.2f} Cr"
+        return f"{s}₹{x / 1e7:.2f}\u00a0Cr"
     if x >= 1e5:
-        return f"{s}₹{x / 1e5:.2f} L"
+        return f"{s}₹{x / 1e5:.2f}\u00a0L"      # the unit stays with its figure at a line's end
     return f"{s}₹{x:,.0f}"
 
 
@@ -181,15 +181,16 @@ with st.sidebar:
     today = today_ist()
     if mode == "Single Date":
         st.markdown('<div class="sidebar-title">Analysis Date</div>', unsafe_allow_html=True)
-        asof = st.date_input("Date", min_value=date(2024, 10, 1), max_value=today, key="sb_date",
+        asof = st.date_input("Date", format="DD/MM/YYYY", min_value=date(2024, 10, 1), max_value=today, key="sb_date",
                              label_visibility="collapsed")
         start = None
     else:
-        st.markdown('<div class="sidebar-title">Analysis Range</div>', unsafe_allow_html=True)
-        c1, c2 = st.columns(2)
-        start = c1.date_input("Start", min_value=date(2024, 7, 8), max_value=today,
+        # one under the other: side by side, the rail cut each date to "2025/12/2"
+        st.markdown('<div class="sidebar-title">From</div>', unsafe_allow_html=True)
+        start = st.date_input("Start", format="DD/MM/YYYY", min_value=date(2024, 7, 8), max_value=today,
                               key="sb_start", label_visibility="collapsed")
-        asof = c2.date_input("End", min_value=date(2024, 7, 8), max_value=today, key="sb_end",
+        st.markdown('<div class="sidebar-title">To</div>', unsafe_allow_html=True)
+        asof = st.date_input("End", format="DD/MM/YYYY", min_value=date(2024, 7, 8), max_value=today, key="sb_end",
                              label_visibility="collapsed")
     run_clicked = st.button("RUN DESK" if kind == INDICES else ("RUN SCREENER" if mode == "Single Date" else "RUN HARVEST"),
                             type="primary", width="stretch")
@@ -568,9 +569,9 @@ if HS and (HS["signal"] != "green" or HS["returns"] != "green"):
                         body=f"Signal {HS['signal']}: the score's 6-month IC is {HS['ic6']:+.3f} against {HS['ref_ic']:+.3f} in research. "
                              f"Returns {HS['returns']}: {HS['ret6']:+.1%} over 6 months. Rules unchanged; see System Data, Health."))
 if not RANGE and meta.get("asof") and pd.Timestamp(meta["asof"]) > r.asof:
+    from vaaydo.nse_calendar import latest_session_note
     notices.append(dict(kind="info", title="Latest published session",
-                        body=f"NSE's file for {meta['asof']:%d %b} is not out yet (it publishes around 18:00 IST); "
-                             f"showing {r.asof:%d %b %Y}."))
+                        body=latest_session_note(r.asof, meta["asof"], today_ist())))
 if members is None and uname != "All F&O stocks":
     notices.append(dict(kind="warning", title="Universe list unavailable",
                         body="The index constituents could not be fetched; showing all F&O stocks."))
@@ -596,7 +597,7 @@ def traded_as(sym: str, when) -> str:
 
 
 def fut(c) -> str:
-    return f"FUT {pd.Timestamp(c):%d %b %y}" if c is not None and not pd.isna(c) else "—"
+    return f"FUT {pd.Timestamp(c):%d %b %y}".replace(" ", "\u00a0") if c is not None and not pd.isna(c) else "—"
 
 
 def qty_text(p) -> str:
@@ -634,11 +635,11 @@ def entry_orders(df: pd.DataFrame):
 def exit_orders(df: pd.DataFrame):
     df = by_opened(df, r.asof)
     rows = [{"Symbol": p["symbol"], "Order": order(p, "EXIT"),
-             "P&L (all legs, before charges)": inr(p["pnl"], True), "Return": pct(p["pnl_pct"]), "Reason": p["why"] or "",
+             "P&L": inr(p["pnl"], True), "Return": pct(p["pnl_pct"]), "Reason": p["why"] or "",
              "Opened": f"{px(p['first_px'])} · {fmt_date(p['entry_date'])} · {fut(p['first_contract'])}"} for _, p in df.iterrows()]
-    ui.render_table_panel(pd.DataFrame(rows), "orders-exit", units="market orders at the next open · closes the position",
+    ui.render_table_panel(pd.DataFrame(rows), "orders-exit", units="market orders at the next open · closes the position · P&L before charges",
                           show_index=False, label_col="Symbol", max_height=420, direction_cols={"Order"},
-                          sign_color_cols={"P&L (all legs, before charges)", "Return"})
+                          sign_color_cols={"P&L", "Return"})
 
 
 def roll_orders(df: pd.DataFrame):
@@ -647,8 +648,8 @@ def roll_orders(df: pd.DataFrame):
         long_, q, q2 = p["side"] == "LONG", int(p["lot"] or 0), int(p.get("roll_qty") or 0)
         if str(p["roll_what"]).startswith("roll to"):
             nxt = p["roll_what"].replace("roll to ", "")
-            o = (f"{'SELL' if long_ else 'BUY'} {q:,} {fut(p['contract'])} · {'BUY' if long_ else 'SELL'} "
-                 f"{q2 or q:,} {nxt}")
+            into = f"{q2 or q:,} {nxt}".replace(" ", "\u00a0")            # whole: "23 Feb" was left at a line's end
+            o = f"{'SELL' if long_ else 'BUY'} {q:,} {fut(p['contract'])} · {'BUY' if long_ else 'SELL'} {into}"
             note = "" if not q2 or q2 == q else f"new contract's lot is {q2:,} (NSE revised it)"
         else:
             o = f"{'SELL' if long_ else 'BUY'} {q:,} {fut(p['contract'])}: no later contract is listed"
@@ -729,7 +730,7 @@ def tickets(df: pd.DataFrame, kind: str):
             "Symbol": p["symbol"], "Side": side_text(p["side"]),
             "Quantity": qty_text(p),
             "Last": px(p["last"]),
-            "P&L (all legs, before charges)": "—" if enter else inr(p["pnl"], True),
+            "P&L": "—" if enter else inr(p["pnl"], True),
             "Return": "—" if enter else pct(p["pnl_pct"]),
             "Stop": f"{px(p['stop'])} ({pct(p['stop_from_last'])})",
             "Risk to stop": inr(p["risk_to_stop"]),
@@ -742,7 +743,7 @@ def tickets(df: pd.DataFrame, kind: str):
         })
     ui.render_table_panel(pd.DataFrame(rows), "book-positions", units="one lot each · P&L before charges",
                           show_index=False, label_col="Symbol", max_height=640, direction_cols={"Side"},
-                          sign_color_cols={"P&L (all legs, before charges)", "Return"})
+                          sign_color_cols={"P&L", "Return"})
 
 
 def leg_table(lg: pd.DataFrame, sym: str):
@@ -820,13 +821,13 @@ def contracts_scanner(cf: pd.DataFrame):
         x = x[mask]
     x = x.sort_values(col, ascending=asc).head(100)
     ui.render_table_panel(pd.DataFrame({
-        "Contract": [f"{s} {pd.Timestamp(e):%d %b %y} {k:g} {o}" for s, e, k, o in zip(x["symbol"], x["expiry"], x["strike"], x["otype"])],
+        "Contract": [f"{s} {pd.Timestamp(e):%d\u00a0%b\u00a0%y} {k:g}\u00a0{o}" for s, e, k, o in zip(x["symbol"], x["expiry"], x["strike"], x["otype"])],
         "Premium": x["close"].round(2), "Change": [pct(v) for v in x["premium_chg"]],
         "Lots traded": x["contracts"], "Premium traded": [inr(v) for v in x["value"]],
         "OI (lots)": x["oi_lots"].round(0).astype("Int64"), "OI change (lots)": x["oi_chg_lots"].round(0).astype("Int64"),
         "OI change": [pct(v) for v in x["oi_pct"]], "Who": x["flow"].replace("", "unclear (OI and premium disagree)")}),
         "contracts-scan", context=f"{scan.lower()} · {side.lower()} · " + (f"{len(x)} contracts" if len(x) < 100 else "top 100 contracts"),
-        show_index=False, label_col="Contract", max_height=560, sign_color_cols={"Change", "OI change"})
+        show_index=False, label_col="Contract", max_height=560, sign_color_cols={"Change"})
 
 
 # ── Single Date ─────────────────────────────────────────────────────────────
@@ -958,9 +959,9 @@ if meta.get("mode") == "Single Date":
                                  "build-up and option flow were tested and did not predict returns.", icon="activity")
         ui.render_kpi_strip([
             dict(label="Stock futures today", value=f"{up} ▲ · {dn} ▼", subtext=f"moved more than 0.5%; {len(fl) - up - dn} flat, of {len(fl)}"),
-            dict(label="Long build-up today", value=str(int((fl['build1'] == 'Long build-up').sum())), subtext="price up, OI up",
+            dict(label="Long build-\u2060up today", value=str(int((fl['build1'] == 'Long build-up').sum())), subtext="price up, OI up",
                  color_class="success"),
-            dict(label="Short build-up today", value=str(int((fl['build1'] == 'Short build-up').sum())), subtext="price down, OI up",
+            dict(label="Short build-\u2060up today", value=str(int((fl['build1'] == 'Short build-up').sum())), subtext="price down, OI up",
                  color_class="danger"),
             dict(label="Short covering / long unwinding today", value=f"{int((fl['build1'] == 'Short covering').sum())} / "
                                                                       f"{int((fl['build1'] == 'Long unwinding').sum())}",
@@ -1053,7 +1054,7 @@ if meta.get("mode") == "Single Date":
                      + (f" · today's reading {HS['signal_raw']}, shown once it holds 5 sessions"
                         if HS.get("signal_raw", HS["signal"]) != HS["signal"] else "")),
                 dict(label="Score IC, 6 months", value=f"{HS['ic6']:+.3f}",
-                     subtext=f"research {HS['ref_ic']:+.3f} · ± {1.645 * HS['se6']:.3f} (90%) · 12 months {HS['ic12']:+.3f}"),
+                     subtext=f"research {HS['ref_ic']:+.3f} · ± {1.645 * HS['se6']:.3f} (90%) · 12 months {HS['ic12']:+.3f}"),
                 dict(label="Returns", value=word_r, color_class=tone_r,
                      subtext={"green": "a normal stretch for this book",
                               "amber": "in its weakest tenth since 2019",
@@ -1061,7 +1062,7 @@ if meta.get("mode") == "Single Date":
                      + (f" · today's reading {HS['returns_raw']}, shown once it holds 5 sessions"
                         if HS.get("returns_raw", HS["returns"]) != HS["returns"] else "")),
                 dict(label="Book, last 6 months", value=pct(HS["ret6"]),
-                     subtext=f"percentile {HS['ret6_pctl']:.0%} of past stretches · worst {pct(HS['ret6_worst'])}"),
+                     subtext=f"ahead of {HS['ret6_pctl']:.0%} of past stretches · worst {pct(HS['ret6_worst'])}"),
             ], max_cols=4, key="health-kpis")
             ic = pd.read_parquet(HM.HEALTH)["score"].dropna()
             m = ic.rolling(HM.WINDOW, min_periods=60).mean()
@@ -1084,7 +1085,7 @@ if meta.get("mode") == "Single Date":
                                      line=dict(dash="dot", width=1, color=chart_color("slate")), hoverinfo="skip"))
             fig.update_layout(**chart_layout(height=280))
             style_axes(fig)
-            fig.update_xaxes(hoverformat="%d %b %Y")
+            fig.update_xaxes(hoverformat="%d %b %Y", tickformatstops=[dict(dtickrange=["M1", "M12"], value="%b\n%Y")])      # the year under its month: beside it, a phone tilted them
             ui.render_chart_panel(fig, "health-ic", units="rank correlation with the next 10 sessions")
             rd = HS["readings"]
             ui.render_table_panel(pd.DataFrame({
@@ -1094,7 +1095,7 @@ if meta.get("mode") == "Single Date":
                 "Direction": ["as in research" if v else "reversed" for v in rd["same_sign"]]}),
                 "health-readings", units="each reading signed as in the score", show_index=False, label_col="Reading")
             ui.render_note(f"Signal measured to {HS['asof_ic']:%d %b %Y} (an IC needs the 10 sessions after it); returns to "
-                           f"{HS['asof_ret']:%d %b %Y}. Rules and the 2026 diagnosis: docs/DIAGNOSIS_2026.md.")
+                           f"{HS['asof_ret']:%d %b %Y}.")
         ui.render_section_header(f"Track Record, 2019 – {r.asof:%d %b %Y}", "Backtest on real NSE futures prices: next-open fills, "
                                  "all charges and slippage, trailing stops, rolls, corporate actions, F&O bans, renames. Returns on "
                                  "gross exposure: one lot of every name (lots differ in rupee size, so the book is not exactly "

@@ -142,7 +142,7 @@ def render_section_header(
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
-        f'<div class="text"><h3>{html_mod.escape(title)}</h3></div>'
+        f'<div class="text"><h3>{_glue(html_mod.escape(title))}</h3></div>'
         f'{desc_html}'
         f'</div>',
         unsafe_allow_html=True,
@@ -217,7 +217,12 @@ def render_note(text: str) -> None:
 # theme.css styles `[class*="st-key-panel-"]`.
 
 def _glue(html: str) -> str:
-    """Running text that breaks after a dot, never before it, and keeps a sign with its rupees."""
+    """Running text that breaks after a dot, never before it, and never inside a date, a "\u2265 1" or a rupee figure."""
+    html = _re.sub(r"(\u20b9[\d.,]+) (L|Cr)\b", "\\1\u00a0\\2", html)
+    html = _re.sub(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}|\d{2})\b(?![.,:]\d))?",
+                  lambda m: "\u00a0".join(g for g in m.groups() if g), html)
+    html = _re.sub(r"(?:(?<= )([A-Za-z]) )?([\u2265\u2264]) (?=[\d\u20b9])",
+                  lambda m: (m[1] + "\u00a0" if m[1] else "") + m[2] + "\u00a0", html)
     return _re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
 
 
@@ -1047,7 +1052,12 @@ def _table_extras(t: dict) -> str:
 
     A number starts from its largest and a name from A; a second press turns it round and a third gives the table's
     own order back. A dash is always last. A table of fewer than four rows, or one with a rule across it (history
-    above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest."""
+    above today), keeps its order. A first column wider than half the frame does not stay: it would hide the rest.
+
+    Where the table is wider than its frame, on a tablet and a computer, the column that names the row stays in view
+    wherever it stands (``data-pin``); a long name or explanation is wrapped, where it had run on one line for up to
+    eight screens, and the explanations share the room the figures leave, so that a row is seen whole where it can be;
+    and the frame grows with the rows (to ``data-most``). A phone is as before."""
     css = f"""
     th button {{ all:unset; cursor:pointer; }}
     th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
@@ -1057,12 +1067,47 @@ def _table_extras(t: dict) -> str:
     @media (pointer:coarse) {{ th button {{ padding:8px 0; margin:-8px 0; }} }}
     .stay td.lbl:first-child {{ position:sticky; left:0; z-index:1; background:{t['surface_a']}; }}
     .stay th.lbl:first-child {{ left:0; z-index:3; }}
-    .stay tbody tr:hover td.lbl:first-child {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}"""
+    .stay tbody tr:hover td.lbl:first-child {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}
+    .stay tr.past td.lbl:first-child, .tab tr.past td.pin {{ opacity:1; color:{t['ink_tertiary']}; }}   /* see-through, it had let the row slide under its text */
+    .tab td.pin {{ position:sticky; left:0; z-index:1; background:{t['surface_a']}; box-shadow:1px 0 0 {t['border_subtle']}; }}
+    .tab th.pin {{ left:0; z-index:3; box-shadow:1px 0 0 {t['border_subtle']}; }}
+    .tab tbody tr:hover td.pin {{ background:linear-gradient({t['accent_hover']},{t['accent_hover']}),{t['surface_a']}; }}
+    .tab td.wrap {{ white-space:normal; overflow-wrap:anywhere; }}
+    .tab.tall td {{ vertical-align:top; }}"""
     js = """(function () {
       const box = document.querySelector('.tt-scroll'), body = document.querySelector('tbody'), heads = [...document.querySelectorAll('thead th')];
       if (!box || !body) return;
       const fit = () => { const c = body.querySelector('td.lbl:first-child'); box.classList.toggle('stay', !!c && c.offsetWidth < box.clientWidth / 2); };
-      fit(); window.addEventListener('resize', fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      // the frame, and the box around it that the page sizes for it
+      const held = (frame, h) => { if (!frame) return; frame.style.height = h;
+        const own = frame.closest('[data-testid=stElementContainer]'); if (own) own.style.height = h && 'auto'; };
+      const tablet = () => {
+        const cells = i => [heads[i], ...[...body.rows].filter(r => r.cells.length === heads.length).map(r => r.cells[i])];
+        let screen = window.innerWidth, frame = null;
+        try { screen = window.parent.innerWidth; frame = window.frameElement; } catch (e) { /* on its own: the frame is the screen */ }
+        box.classList.remove('tab', 'tall'); box.style.maxHeight = ''; held(frame, '');
+        box.querySelectorAll('.pin, .wrap').forEach(c => { c.classList.remove('pin', 'wrap'); c.style.minWidth = ''; });
+        const wide = box.clientWidth, pin = Number(box.dataset.pin);
+        if (screen < 761 || box.scrollWidth <= wide + 1 || !heads[pin]) return false;
+        const long = heads.map(h => h.offsetWidth), wrap = (i, w) => cells(i).forEach((c, n) => { if (n) c.classList.add('wrap'); c.style.minWidth = w + 'px'; });
+        box.classList.remove('stay'); box.classList.add('tab'); cells(pin).forEach(c => c.classList.add('pin'));
+        const name = Math.min(long[pin], Math.max(170, Math.round(wide * 0.32)));
+        if (long[pin] > name) wrap(pin, name);
+        const text = heads.map((h, i) => i).filter(i => i !== pin && !heads[i].classList.contains('num') && long[i] > 340);
+        // on a desk the sentences share the room the figures leave, so that the row is seen whole where it can be
+        const rest = wide - long.reduce((n, w, i) => n + (i === pin ? name : text.includes(i) ? 0 : w), 0) - 2;
+        const share = Math.floor(rest / (text.length || 1)), desk = screen > 1359;
+        // a column that starts at or past the frame's edge runs wide too: wrapped, it made a row tall for a sentence nobody could see
+        const off = i => long.slice(0, i).reduce((a, b) => a + b, 0) > wide - 260;
+        // where they do not all fit, the first is kept narrow beside the row and the others, off the frame, run wide: narrow, they made every row in sight tall
+        text.forEach((i, n) => { wrap(i, Math.min(long[i], desk && share >= 220 ? share : off(i) ? 640 : !desk ? Math.max(260, Math.min(440, wide - name - 16)) : n ? 640 : 260)); box.classList.add('tall'); });
+        const tall = document.querySelector('table').offsetHeight, most = Number(box.dataset.most), h = tall <= most + 66 ? tall : most;
+        if (h > box.clientHeight + 1) { box.style.maxHeight = h + 'px'; held(frame, h + 'px'); }
+        return true;
+      };
+      let was = 0;
+      const lay = again => { if (again !== true && was === window.innerWidth) return; was = window.innerWidth; if (!tablet()) fit(); };
+      lay(true); window.addEventListener('resize', lay); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => lay(true));
       const own = [...body.rows];
       if (own.length < 4 || own.some(r => r.cells.length !== heads.length)) return;
       const raw = (r, i) => { const c = r.cells[i], v = c.dataset.v; return v === undefined ? c.textContent.trim() : v; };
@@ -1241,6 +1286,7 @@ def render_data_table(
             tds.append(f'<td class="{cls}"{_sort_key(row[c])}>{_value_html(c, row[c])}</td>')
         body_rows.append(f"<tr>{''.join(tds)}</tr>")
 
+    _pin = (["__index__"] * bool(show_index) + cols).index(label_col) if label_col in cols or label_col == "__index__" else 0     # the column that names the row
     iframe_h = table_iframe_height(len(view), max_height=max_height)
     if row_height != TABLE_ROW_H:
         iframe_h = int(min(TABLE_HEADER_H + len(view) * row_height + 4, max_height))
@@ -1248,7 +1294,7 @@ def render_data_table(
     table_html = (
         '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
         + table_shell_css(max_height=max_height)
-        + '</style></head><body><div class="tt-scroll"><table>'
+        + '</style></head><body><div class="tt-scroll" data-pin="' + str(_pin) + '" data-most="' + str(iframe_h if iframe_h < TABLE_HEADER_H + len(view) * row_height else max(iframe_h, max_height)) + '"><table>'
         + f"<thead><tr>{_header_cells()}</tr></thead>"
         + f"<tbody>{''.join(body_rows)}</tbody>"
         + "</table></div>" + _table_extras(t) + "</body></html>"
@@ -1288,11 +1334,13 @@ def render_set_board(cards: "list[dict]") -> None:
     if not cards:
         return
     out = []
+    side_tone = lambda n, tone: tone if n else "dim"  # noqa: E731  (outside the f-string: one quote inside another needs Python 3.12)
+    number = lambda n: f"{n:,}" if isinstance(n, int) else str(n)  # noqa: E731
     for c in cards:
         e = html_mod.escape
         sides = "".join(
-            f'<div class="sc-side {e(tone if n else 'dim')}"><span class="g">{e(g)}</span>'
-            f'<span class="n">{e(f'{n:,}' if isinstance(n, int) else str(n))}</span><span class="t">{e(sub)}</span></div>'
+            f'<div class="sc-side {e(side_tone(n, tone))}"><span class="g">{e(g)}</span>'
+            f'<span class="n">{e(number(n))}</span><span class="t">{e(sub)}</span></div>'
             for g, n, sub, tone in c.get("sides", []))
         wl, wv = c.get("watch", ("", ""))
         watch = (f'<div class="sc-watch"><span class="k">{e(wl)}</span>'
@@ -1323,10 +1371,10 @@ def render_system_grid(panels) -> None:
     st.markdown(
         '<div class="system-grid">' + "".join(
             '<div class="system-panel"><div class="panel-hdr"><div class="ph-left">'
-            f'<span class="ph-title">{esc(name)}</span><span class="ph-context">{esc(kicker)}</span>'
+            f'<span class="ph-title">{esc(name)}</span><span class="ph-context">{_phrases(kicker)}</span>'
             f'</div></div><div class="panel-copy">{esc(body)}</div><div class="panel-specs">'
             + "".join(f'<div class="lookback-row"><span class="lbl">{esc(k)}</span>'
-                      f'<span class="val">{esc(v)}</span></div>' for k, v in specs)
+                      f'<span class="val">{_phrases(v)}</span></div>' for k, v in specs)
             + "</div></div>" for name, kicker, body, specs in panels) + "</div>",
         unsafe_allow_html=True)
 
