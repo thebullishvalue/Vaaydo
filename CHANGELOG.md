@@ -11,6 +11,33 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.12.0] — 2026-12-28
+Every line on the pages was read against the code behind it. No signal, stop, order or figure of the book changes.
+### Fixed
+- **A stock in the F&O ban is marked in the table of orders.** The table told the reader to buy or sell it at the next open; only a notice said
+  otherwise. A "Wait" column now stands beside such an order.
+- **A filter that could not be applied says so.** When NSE's index list could not be read, the page showed every stock under the filter's name.
+- **The index desk no longer says that its five paper ideas are tracked.** Nothing kept a record. It shows where each would stand at the
+  close, and says that no result is kept.
+- **"Both pass the statistical bar" was not so.** Precedent passes over 5 and 10 sessions, Agreement only over 10. The sentence is now made from
+  the saved tests. A missing reading is no longer shown as a disagreement.
+- **System Data keeps to its own dates and stocks.** Health and the track record always cover every F&O stock, but carried the filter's name; a past date
+  drew health measured after it; the track record named a last day that it had not reached.
+- **The start page** said 1 to 4 orders on most evenings: it is usually 3 to 6. It gave July 2024 as the first date: the calendar starts in October.
+- "Unclear" in the contract scanner was put down to premium and open interest disagreeing. It is a premium that moved by 0.5% or less,
+  open interest that did not change, or a contract that did not trade the session before.
+- The contract scanner no longer offers indices, for which it had nothing to show, and gives the full number of contracts.
+- The 80% range is where the close 10 sessions later should fall, not a range the price stays inside for 10 sessions.
+- A wall at 152.5 read as 152. "1 calendar days" is "1 day". The same 30 positions were counted twice in one sentence.
+- A put's bar is drawn downwards, and its hover read as a minus. It gives the open interest.
+- Green and red are for gains, losses and sides: the gamma flip and breadth cards wore them, and red when nothing was measured.
+### Changed
+- **Every note stands in the panel it is about**, and what each term means is at that panel's foot.
+- **Evidence in plain words.** Each reading has a name in place of a code, the verdict stands beside it, the periods have one set of names, and each table
+  says what it takes to pass and when it was measured.
+- Every input has a help text. A failed run says what happened in a sentence, and that the page below is the last run that worked.
+- "Run harvest" is "Run history".
+
 ## [7.11.1] — 2026-12-28
 ### Fixed
 - **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and

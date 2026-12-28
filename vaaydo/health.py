@@ -31,8 +31,8 @@ H = 10                                  # the outcome horizon: the book's holdin
 WINDOW, YEAR = 126, 252                 # sessions in six months, in a year
 REF = ("2024-07-01", "2025-12-31")      # the research (design) period of the score
 READINGS = ["pcr_vol", "pcr_oi", "skew", "cskew", "cpiv", "net_opt_flow"]
-LABEL = {"score": "Score", "pcr_vol": "Put/call volume", "pcr_oi": "Put/call OI", "skew": "Put skew",
-         "cskew": "−Call skew", "cpiv": "−Call-put IV spread", "net_opt_flow": "Net option flow"}
+LABEL = {"score": "Score", "pcr_vol": "Put/call volume", "pcr_oi": "Put/call open interest", "skew": "Put skew",
+         "cskew": "Call skew", "cpiv": "Call against put volatility", "net_opt_flow": "New open interest, puts less calls"}
 
 
 def _bundle():

@@ -74,12 +74,14 @@ def _events(ren: dict, A: pd.Timestamp, notes: list):
             ev = C.detect(newer, bhavcopy.load_day, prev=prev)
             out = out.merged(C.to_events(ev, ren))
             if prev is None:
-                notes.append(f"Corporate events of {newer[0]:%d %b} not checked: NSE's file for {end:%d %b} could not be read.")
+                notes.append(f"Splits, bonuses and demergers on {newer[0]:%d %b} were not checked, because NSE's file for {end:%d %b} "
+                             "could not be read. An entry price or stop from before that day may be out of scale.")
             for x in C.unexplained(ev).itertuples():
                 notes.append(f"{x.symbol}: NSE changed its option strikes on {x.date:%d %b} in a way VAAYDO does not recognise. "
                              "Check NSE's circular before acting on it.")
     except Exception as e:
-        notes.append(f"Corporate events not checked ({type(e).__name__}: {e}).")
+        console.event("source", "failed", "corporate events", why=f"{type(e).__name__}: {e}", instead="the shipped list")
+        notes.append("Splits, bonuses and demergers since the stored history were not checked. An entry price or stop may be out of scale.")
     return out
 
 
@@ -125,7 +127,8 @@ def _bundle_pragyam(symbols, asof: pd.Timestamp, events=None, ren: dict | None =
     head = (f"{asof:%d %b %Y} levels could not be computed ({err or 'no price bar'})" if not got else
             f"{asof:%d %b %Y} levels missing for {len(lost)} of {len(want)} stocks ({', '.join(lost[:8])}"
             f"{' …' if len(lost) > 8 else ''})")
-    return P[P["date"] <= asof], f"{head}: their stops and ranges carry the {end:%d %b} levels", True
+    return P[P["date"] <= asof], f"{head}: a new position in {'them' if got else 'any stock'} takes its stop from the {end:%d %b} level" \
+        + (", and their 10-session range is blank" if got else ""), True
 
 
 def _trade_rupees(p: LG.Position, cost: float) -> float:
@@ -187,20 +190,20 @@ def run(asof: date | None = None, progress=None) -> Run:
     try:
         ban, unread = banlist.live(dates)
         if unread:
-            notes.append(f"F&O ban list not available from NSE for {', '.join(f'{d:%d %b}' for d in unread)}: an entry or roll "
+            notes.append(f"NSE's F&O ban list could not be read for {', '.join(f'{d:%d %b}' for d in unread)}. An entry or roll "
                          "shown for that day may not have been allowed.")
         ban = frozenset((d, ren.get(x, x)) for d, x in ban)
         nb_date, nb = banlist.next_session(A) if asof is None or pd.Timestamp(asof) >= A else (None, None)
     except Exception as e:
         console.event("source", "failed", "F&O ban list", why=f"{type(e).__name__}: {e}", instead="the shipped sessions")
         ban, nb_date, nb = frozenset((d, ren.get(x, x)) for d, x in banlist.banned()), None, None
-        notes.append("F&O ban list: only the shipped sessions could be read.")
+        notes.append("NSE's F&O ban list for the newest sessions could not be read. Check that a stock is not in the ban before you place an order.")
     say(55, "replaying the book")
     led = LG.replay(M, dates, daily, ratios, fno_ban=ban)
     if nb:
         for s_, (act, why) in list(led.decisions.items()):
             if act == "ENTER" and s_ in nb:
-                led.decisions[s_] = ("ENTER", f"in the F&O ban on {nb_date:%d %b}: no fresh position until it lifts")
+                led.decisions[s_] = ("ENTER", f"in the F&O ban on {nb_date:%d %b}: do not place it until the ban lifts")
 
     say(70, "reading option flow")
     # ── per-stock screen ──
@@ -217,7 +220,9 @@ def run(asof: date | None = None, progress=None) -> Run:
         uf = FS.underlying_flow(cf).set_index("symbol")
     except Exception as e:
         cf, uf = pd.DataFrame(), pd.DataFrame()
-        notes.append(f"Option flow unavailable: {e}")
+        console.event("source", "failed", "option flow", why=f"{type(e).__name__}: {e}", instead="no option flow")
+        notes.append("NSE's option files for this session and the one before could not be compared, so the Flow and Contracts tabs "
+                     "have no option figures.")
     fc = session.futures_context(days).set_index("symbol")
     dl = session.delivery(A.date()).set_index("symbol")
     try:

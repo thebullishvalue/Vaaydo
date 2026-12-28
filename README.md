@@ -6,7 +6,7 @@
 
 F&O Trade Screener · Option Positioning · Stock Futures
 
-[![Version](https://img.shields.io/badge/version-7.11.1-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-7.12.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -34,7 +34,7 @@ in which contract, at what price, with a stop.
   the owner's Nishkarsh standard of inference were added: combining weak readings
   without fitted weights (nearest-past-state precedent; FII stance × breadth agreement)
   passes the statistical bar, but no combination beat simply holding NIFTY in 2023–24,
-  so none trades. Five candidates are tracked on paper and shown daily.
+  so none trades. Five are shown on paper each day, with no money behind them and no result kept.
 
 ## What It Does
 

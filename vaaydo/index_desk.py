@@ -194,7 +194,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
         try:
             rows += I.day(d)
         except Exception as e:
-            notes.append(f"{d}: index chain unreadable ({str(e)[:80]})")
+            _missed(f"index options {d:%d %b %Y}", e, "the sessions before")
+            notes.append(f"NSE's file for {d:%d %b} could not be read, so that session is left out.")
     if rows:
         P = pd.concat([P, pd.DataFrame(rows)], ignore_index=True).drop_duplicates(["date", "symbol"], keep="last")
     P = P.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -215,7 +216,7 @@ def run(asof: date | None = None, progress=None) -> Desk:
                 _missed(f"participant positions {d:%d %b %Y}", e, "the sessions before")
     pf = I.participant_features(Pt) if len(Pt) else pd.DataFrame()
     if len(Pt) and Pt["date"].max() < A:
-        notes.append(f"Participant positions are through {Pt['date'].max():%d %b}; NSE publishes them in the evening.")
+        notes.append(f"Who holds what is as of {Pt['date'].max():%d %b}: NSE has not published {A:%d %b} yet, or it could not be read.")
     say(60, "india vix")
     vix = pd.Series(dtype=float)
     if VIX_B.exists():
@@ -230,9 +231,9 @@ def run(asof: date | None = None, progress=None) -> Desk:
     except Exception as e:
         _missed("India VIX", e, "the sessions held")
     if not len(vix):
-        notes.append("India VIX could not be read; volatility panels use the chain's own IV.")
+        notes.append("India VIX could not be read, so its card and chart are empty.")
     elif vix.index.max() < A:
-        notes.append(f"India VIX is through {vix.index.max():%d %b}: NSE's index file for {A:%d %b} could not be read.")
+        notes.append(f"India VIX is as of {vix.index.max():%d %b}: NSE's index file for {A:%d %b} could not be read.")
     vix = vix[vix.index <= A]
     say(75, "option chains")
     views = {}
@@ -245,7 +246,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
         try:
             views[s] = chain_view(A.date(), s)
         except Exception as e:
-            notes.append(f"{s} chain view failed: {str(e)[:80]}")
+            _missed(f"{s} option chain", e, "no strikes")
+            notes.append(f"The {s} option chain could not be read, so its charts by strike are missing.")
     say(85, "market breadth")
     B = pd.DataFrame()
     if BREADTH_B.exists():
@@ -258,10 +260,10 @@ def run(asof: date | None = None, progress=None) -> Desk:
         try:
             raw = BR.extend_live(raw, spot, newer[-30:])
         except Exception as e:
-            notes.append(f"Breadth could not be extended past {raw['DATE'].max():%d %b}: {str(e)[:80]}")
+            _missed("market breadth", e, "the sessions held")
         B = BR.features(raw)
         if B["DATE"].max() < A:
-            notes.append(f"Market breadth is through {B['DATE'].max():%d %b}.")
+            notes.append(f"Market breadth is as of {B['DATE'].max():%d %b}: NSE's equity file after it could not be read.")
     say(90, "verdicts")                     # after breadth: the steps run in the order the work does
     tests = pd.read_parquet(TESTS_B) if TESTS_B.exists() else pd.DataFrame()
     cycles = pd.read_parquet(CYCLES_B) if CYCLES_B.exists() else pd.DataFrame()
@@ -272,7 +274,8 @@ def run(asof: date | None = None, progress=None) -> Desk:
         reads = nifty_reads(P, pf, B)
     except Exception as e:
         reads = {}
-        notes.append(f"Combined NIFTY reads unavailable: {str(e)[:80]}")
+        _missed("combined NIFTY readings", e, "none")
+        notes.append("The combined NIFTY readings could not be worked out for this session.")
     return Desk(asof=A, panel=P, participants=pf, part_raw=part_raw, vix=vix, views=views,
                 paper=paper_state(P, pf), tests=tests, cycles=cycles, breadth=B, wb_tests=wb, reads=reads,
                 ntests=nt, ntrades=pd.read_parquet(NTRADES_B) if NTRADES_B.exists() else pd.DataFrame(), notes=notes)

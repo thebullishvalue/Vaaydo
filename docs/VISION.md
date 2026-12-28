@@ -103,7 +103,8 @@ None passed. Being long index futures (SR 0.36) beat every rule; selling the vol
 premium lost after real fills. A desk that showed trades anyway would be guessing with
 money. Three near-misses — the FII options stance, long-when-market-breadth-is-strong (from the NIFTY
 workbook) and a condor sold only when IV is in its top
-decile — are tracked on paper from 18 Nov 2026 and promoted only if they earn it out of sample.
+decile — are shown on paper, as each would stand that day. No result is kept: testing them again on
+later sessions is the only way any of them could be promoted.
 
 What the index desk *is* for: knowing where the index market is positioned before acting on
 a stock ticket (gamma regime, walls, priced move, who is short what), and an honest,
