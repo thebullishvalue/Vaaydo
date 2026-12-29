@@ -32,7 +32,7 @@ for attempt in boot.attempts():
         from ui import say
         from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.12.0"
+VERSION = "7.12.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
