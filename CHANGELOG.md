@@ -11,6 +11,20 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.14.0] — 2026-12-29
+### Changed
+- **The appearance changes in one cut.** Colours, cards and charts turned over one by one; now the old picture stays until the new one is drawn,
+  then gives way to it. Nothing fades or slides.
+- **Nothing is washed out while it works.** A slow press faded the page to a third and back. It stays as it is; work past half a second
+  is said by one still line at the top edge.
+- **The first picture is light.** The app opened white, then black, then light.
+- **A chart costs the browser far less to draw.** Some of the stylesheet's rules made it re-read the whole page for every label.
+  They are written another way and look the same.
+- **The appearance is changed by one drawing of the page.** Each press drew it twice, first in the old colours.
+- **Less is sent.** The stylesheet goes without its notes, near half of it, and what the server sends is compressed.
+### Fixed
+- **A number being typed is not covered** by "Press Enter to submit form".
+
 ## [7.13.1] — 2026-12-29
 ### Changed
 - **The band at the top shows more than one thing.** Beside the date it now gives tonight's orders and what is held after the open; over a range, its two dates.

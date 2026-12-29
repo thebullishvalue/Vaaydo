@@ -32,7 +32,7 @@ for attempt in boot.attempts():
         from ui import say
         from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.13.1"
+VERSION = "7.14.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -78,12 +78,17 @@ usage.begin()
 usage.view(theme=theme_choice())
 
 
+def _choose_appearance() -> None:
+    """Runs before the page does, so the press draws it once. Stored after the control was read, it was drawn twice."""
+    st.session_state[_THEME_CHOICE] = st.session_state["theme_mode"]
+
+
 def render_appearance_control() -> None:
     """The theme switch: the LAST control in the rail, pinned to its foot by the stylesheet."""
     with st.container(key="appearance"):
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control("Appearance", list(APPEARANCES), key="theme_mode",
-                                    on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
+                                    on_change=one_stays("theme_mode", theme_choice(), _choose_appearance), label_visibility="collapsed",
                                     help="Paper is light, for reading and print. Slate is dark, for working at night.")
         if mode is not None and mode != theme_choice():
             st.session_state[_THEME_CHOICE] = mode
