@@ -11,6 +11,12 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.13.0] — 2026-12-29
+### Added
+- **The band at the top says where you are.** With the sidebar folded it was empty. It gives the name of the app, and once the
+  summary bar has scrolled away it shows the stocks being read, the date and the kind of run,
+  with a button back to the top. On a phone it keeps to what fits; a warning goes first.
+
 ## [7.12.1] — 2026-12-29
 ### Fixed
 - **The name at the top of the sidebar has one shape in every app of the family:** the name, then one line under it. That
