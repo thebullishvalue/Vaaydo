@@ -573,6 +573,12 @@ def render_nav_brand(title: str = "VAAYDO",
     )
 
 
+def _short(words: "str | tuple[str, str] | None") -> str:
+    """A fact's shorter name, and shorter value, for the band alone: the bar itself does not show them."""
+    label, value = words if isinstance(words, tuple) else (words, "")
+    return "".join(f'<span class="{c}">{html_mod.escape(w)}</span>' for c, w in (("cb-short", label), ("cb-brief", value)) if w)
+
+
 def render_top_bar(
     *,
     target: str = "",
@@ -584,6 +590,8 @@ def render_top_bar(
     meta: str = "",
     meta_items: "list[tuple[str, str]] | None" = None,
     open_strip: bool = False,
+    band: "dict[str, str | tuple[str, str]] | None" = None,
+    band_keep: bool = False,
 ) -> None:
     """Render the command bar — the first element on every page.
 
@@ -595,6 +603,10 @@ def render_top_bar(
 
     ``change_pct`` is in PERCENT POINTS (-0.42 == -0.42%), the same unit it is
     printed in — passing a fraction makes every sub-1% session print "0.00%".
+
+    ``band`` names the facts that go up with the headline value to the band over the page once this bar has scrolled away
+    (theme.py, _BAND_JS), each with the shorter label it takes there ("" for its own), or that and a shorter value for a phone. ``band_keep``: the status is not
+    about the data's age, so on a phone it does not take a fact's place.
     """
     instrument_html = ""
     if target:
@@ -617,10 +629,12 @@ def render_top_bar(
         quote_html = f'<div class="cb-quote"><span class="px">{price:,.2f}</span>{chg_html}</div>'
 
     items = list(meta_items or [])
+    band = band or {}
     if meta:
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
-        f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
+        f'<div class="cb-meta{" lead" * (k in band)}"><span class="k">{html_mod.escape(str(k))}</span>'
+        f'{_short(band.get(k))}'
         f'<span class="v">{_phrases(v)}</span></div>'
         for k, v in items if v
     )
@@ -629,7 +643,7 @@ def render_top_bar(
     facts_html = f'<div class="cb-facts">{meta_html}</div>' if meta_html else ""
     open_cls = " open" if open_strip else ""
     st.markdown(
-        f'<div class="command-bar{open_cls}"><div class="cb-in">'
+        f'<div class="command-bar{open_cls}{" keep" * band_keep}"><div class="cb-in">'
         f'<div class="cb-head">'
         f'<div class="cb-brand"><span class="mark">VAA<span class="accent-ink">YDO</span></span>'
         f'<span class="sub">वायदो</span></div>'

@@ -11,6 +11,14 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.13.1] — 2026-12-29
+### Changed
+- **The band at the top shows more than one thing.** Beside the date it now gives tonight's orders and what is held after the open; over a range, its two dates.
+  On a phone they stand on two short lines.
+### Fixed
+- **The footer stays in one place.** It stood wherever the page ended, so on a short page it was part way up the screen. It now
+  rests at the bottom of the screen there, and at the end of a longer page.
+
 ## [7.13.0] — 2026-12-29
 ### Added
 - **The band at the top says where you are.** With the sidebar folded it was empty. It gives the name of the app, and once the

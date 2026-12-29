@@ -32,7 +32,7 @@ for attempt in boot.attempts():
         from ui import say
         from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.13.0"
+VERSION = "7.13.1"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -617,14 +617,16 @@ st.session_state["active_timeframe"] = (
 if RANGE:
     ui.render_top_bar(target=uname.upper(), status_label="Historical Range", status_tone="accent",
                       meta_items=[("From", pd.Timestamp(meta.get("start") or date(2024, 7, 8)).strftime("%d %b %Y")),
-                                  ("To", r.asof.strftime("%d %b %Y")), ("Size", "one lot each")])
+                                  ("To", r.asof.strftime("%d %b %Y")), ("Size", "one lot each")],
+                      band={"From": "", "To": ""}, band_keep=True)
 else:
     ui.render_top_bar(target=uname.upper(), status_label=meta.get("mode", ""), status_tone="accent",
                       meta_items=[("As of", r.asof.strftime("%d %b %Y")),
                                   ("Tonight's orders", f"{len(new_l)} long · {len(new_s)} short · "
                                                        f"{int((book_pos['action'] == 'EXIT').sum()) if len(book_pos) else 0} exit"),
                                   ("Held after the open", f"{int((held['side'] == 'LONG').sum()) if len(held) else 0} long · "
-                                                           f"{int((held['side'] == 'SHORT').sum()) if len(held) else 0} short")])
+                                                           f"{int((held['side'] == 'SHORT').sum()) if len(held) else 0} short")],
+                      band={"Tonight's orders": "Orders", "Held after the open": "Held"}, band_keep=True)
 notices = refreshed_notice()
 HS = health_state(r.asof) if not RANGE else None
 if HS and (HS["signal"] != "green" or HS["returns"] != "green"):
