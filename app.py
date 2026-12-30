@@ -32,7 +32,7 @@ for attempt in boot.attempts():
         from ui import say
         from vaaydo.universe import UNIVERSES, constituents
 
-VERSION = "7.14.0"
+VERSION = "7.15.0"
 _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the same bytes as every member's, so the
               # family's tabs match
     "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ij"
@@ -49,10 +49,10 @@ st.set_page_config(page_title="VAAYDO | F&O Trade Screener", page_icon=_FAVICON,
 # The choice lives in a DURABLE session key, never a widget key: Streamlit drops the state
 # of a widget that a run did not reach, and the switch sits at the foot of the rail, below
 # RUN. It is read here, before anything is styled, so chrome and charts agree on one theme
-# for the whole run. Paper leads, as in every member of the family but Sanket: the order is the
-# default and the switch's left-to-right order, one fact. config.toml's base stays dark, as in
-# Tattva: theme.css is built Slate-first and LIGHT_TOKENS reclaims the natives for Paper.
-APPEARANCES = ("Paper", "Slate")
+# for the whole run. Slate leads, as in every member of the family: the order is the
+# default and the switch's left-to-right order, one fact. config.toml's base is dark with it:
+# theme.css is built Slate-first and LIGHT_TOKENS reclaims the natives for Paper.
+APPEARANCES = ("Slate", "Paper")
 _THEME_CHOICE = "theme_choice"
 
 

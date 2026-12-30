@@ -11,6 +11,18 @@ a table, a chart or a number looks. A change to that shared layer lands in every
 
 ---
 
+## [7.15.0] — 2026-12-30
+### Changed
+- **The app opens in Slate.** It is the default in every app of the family, first on the switch, and what the browser draws before the page.
+  Paper is one press away and stays chosen in the browser that chose it.
+- **The look an earlier version kept is not used.** The old default was written down for everyone, chosen or not, and
+  would have hidden the new one. Whoever wants Paper chooses it once more.
+
+### Fixed
+- **A number box's − and + are seen in both looks when they are off,** at the end of the box's range. They took their
+  colour from the browser's own theme and were lost on the look that theme is not. A heatmap's ticks and
+  the loading ring took theirs there too.
+
 ## [7.14.0] — 2026-12-29
 ### Changed
 - **The appearance changes in one cut.** Colours, cards and charts turned over one by one; now the old picture stays until the new one is drawn,
